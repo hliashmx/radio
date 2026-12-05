@@ -374,19 +374,19 @@ function attach(el, url, isHls) {
 // Auto-reconnect: a dropped stream (Wi-Fi to 4G, a tunnel, a server hiccup) is retried quietly
 // before "Can't connect" shows. wantPlay = the listener wants sound (false after they pause).
 const RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
-let wantPlay = false, retries = 0, retryTimer = null, stallTimer = null, steadyTimer = null;
+let wantPlay = false, resumeOnReturn = false, videoOnReturn = false, retries = 0, retryTimer = null, stallTimer = null, steadyTimer = null;
 function clearRetry() { clearTimeout(retryTimer); clearTimeout(stallTimer); clearTimeout(steadyTimer); }
 
 function play(id, { watch = false, retry = false } = {}) {
   const s = byId[id];
   clearRetry();
-  if (!retry) { retries = 0; state.reconnecting = false; }
+  if (!retry) { retries = 0; state.reconnecting = false; resumeOnReturn = false; }
   stopAll();
   state.current = id; state.watching = watch && !!s.video; state.status = "loading"; wantPlay = true;
   store.set("last", id);
   const el = media();
   attach(el, state.watching ? s.video : s.stream, s.hls);
-  el.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; state.status = "paused"; state.reconnecting = false; render(); } });
+  el.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; resumeOnReturn = document.hidden; state.status = "paused"; state.reconnecting = false; render(); updateSession(); } });
   armStall();
   render(); updateSession();
 }
@@ -408,7 +408,12 @@ async function streamError(missing) {
 }
 
 // Buffering that never recovers (common after a network switch) counts as a drop.
-function armStall() { clearTimeout(stallTimer); stallTimer = setTimeout(() => { if (wantPlay && state.status !== "playing") streamError(false); }, 15000); }
+// Judged by real progress (currentTime), not events: iOS fires "stalled" when the screen locks even though sound is fine.
+function armStall() {
+  clearTimeout(stallTimer);
+  const el = media(), t0 = el.currentTime;
+  stallTimer = setTimeout(() => { if (wantPlay && media() === el && el.currentTime - t0 < 1) streamError(false); }, 15000);
+}
 
 function fail(missing) {
   const s = byId[state.current]; if (!s) return;
@@ -419,7 +424,7 @@ function fail(missing) {
 }
 
 function pauseNow() {
-  wantPlay = false; clearRetry(); state.reconnecting = false;
+  wantPlay = false; resumeOnReturn = videoOnReturn = false; clearRetry(); state.reconnecting = false;
   media().pause(); state.status = "paused"; render(); updateSession();
 }
 
@@ -453,14 +458,21 @@ for (const el of [audio, video]) {
     clearTimeout(steadyTimer); steadyTimer = setTimeout(() => { retries = 0; }, 20000); // only a steady stream earns fresh retries
     render(); updateSession();
   });
+  // "waiting" = playback really stopped to buffer. "stalled" = the download paused, which iOS reports in the
+  // background while the buffer keeps playing, so it only arms the progress check.
   for (const ev of ["waiting", "stalled"]) el.addEventListener(ev, () => {
     if (el !== media() || !wantPlay) return;
-    clearTimeout(steadyTimer);
-    if (state.status !== "loading") { state.status = "loading"; render(); }
+    if (ev === "waiting") { clearTimeout(steadyTimer); if (state.status !== "loading") { state.status = "loading"; render(); } }
     armStall();
   });
   // A pause we didn't ask for (headphones out, Control Centre) = the listener paused. A live stream "ending" = a drop.
-  el.addEventListener("pause", () => { if (el === media() && !el.ended && state.status === "playing") { wantPlay = false; clearRetry(); state.status = "paused"; render(); updateSession(); } });
+  el.addEventListener("pause", () => {
+    if (el === media() && !el.ended && state.status === "playing") {
+      wantPlay = false; clearRetry(); state.status = "paused";
+      resumeOnReturn = document.hidden; // iOS paused us in the background: pick up again when the app is back
+      render(); updateSession();
+    }
+  });
   el.addEventListener("ended", () => { if (el === media()) streamError(false); });
   el.addEventListener("error", () => { if (el === media() && el.getAttribute("src")) streamError(false); });
 }
@@ -616,7 +628,19 @@ tick(); setInterval(tick, 10000);
 render();
 refreshShows(); setInterval(refreshShows, 120000);
 probeAll(); setInterval(probeAll, 300000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshShows(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    // iOS stops video when the app leaves the screen; keep The Lot going as audio, and bring the video back later.
+    if (state.watching && wantPlay) { videoOnReturn = true; play(state.current); }
+    return;
+  }
+  refreshShows();
+  if (resumeOnReturn && !wantPlay && state.current) play(state.current);
+  else if (videoOnReturn && wantPlay && state.current && sheet.classList.contains("open")) play(state.current, { watch: true });
+  resumeOnReturn = videoOnReturn = false;
+});
+// Tell iOS (Safari 16.4+) this is music playback, so it carries on in the background and with the silent switch on.
+try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
 </script>
 <!-- hls.js only for browsers without built-in HLS (Safari on iPhone/iPad/Mac plays it natively) -->
 <script>
