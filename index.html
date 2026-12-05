@@ -206,7 +206,7 @@ const STATIONS = [
   { id: "kiosk", name: "Kiosk Radio", city: "Brussels", logo: "kiosk", stream: "https://kioskradiobxl.out.airtime.pro/kioskradiobxl_b", meta: ["airtime", "kioskradiobxl"] },
   { id: "dublab", name: "dublab", city: "Los Angeles", logo: "dublab", stream: "https://dublab.out.airtime.pro/dublab_a", meta: ["airtime", "dublab"] },
   { id: "lyl", name: "LYL Radio", city: "Lyon", logo: "lyl", stream: "https://icecast.lyl.live/live" },
-  { id: "lot", name: "The Lot Radio", city: "Brooklyn", logo: "lot", stream: LOT + "/vaudio/index.m3u8", video: LOT + "/index.m3u8", hls: true },
+  { id: "lot", name: "The Lot Radio", city: "Brooklyn", logo: "lot", stream: LOT + "/vaudio/index.m3u8", video: LOT + "/index.m3u8", hls: true, meta: ["lot"] },
   { id: "wwfm", name: "Worldwide FM", city: "London", logo: "wwfm", stream: "https://worldwide-fm.radiocult.fm/stream", meta: ["radiocult", "worldwide-fm"] },
   { id: "subtle", name: "Subtle Radio", city: "London", logo: "subtle", stream: "https://subtle-radio-dd2656d9.radiocult.fm/stream", meta: ["radiocult", "subtle-radio-dd2656d9"] },
   { id: "cashmere", name: "Cashmere Radio", city: "Berlin", logo: "cashmere", stream: "https://cashmereradio.out.airtime.pro/cashmereradio_b", meta: ["airtime", "cashmereradio"] },
@@ -276,6 +276,13 @@ async function fetchShow(s) {
       const track = md ? [md.artist_name, md.track_title].filter(Boolean).join(" – ") : null;
       const img = show?.image_path && show.image_path.startsWith("http") ? show.image_path : null;
       return show ? { title: decode(show.name), detail: track || null, image: img } : null;
+    }
+    if (kind === "lot") {
+      // The Lot's schedule, collected every hour by this site's GitHub Action (their site blocks direct reads).
+      const d = await getJSON("lot-schedule.json");
+      const now = Date.now();
+      const on = d.shows.find(x => Date.parse(x.start) <= now && now < Date.parse(x.end));
+      return on ? { title: on.title, detail: on.genres.length ? on.genres.join(" · ") : null } : null;
     }
     if (kind === "radiocult") {
       const d = await getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`);
