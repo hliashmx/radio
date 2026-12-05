@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Radio</title>
+<meta name="description" content="Independent live radio: NTS, The Lot, Worldwide FM, dublab and more.">
+<meta name="theme-color" content="#101012">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Radio">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap">
+<style>
+/* Radio for phones and tablets: the TV app's home (dark, orange accent, logo grid) reflowed for touch.
+   Grid of stations on top, a player bar pinned to the bottom, a full-screen player sheet. */
+:root {
+  --bg: #101012;
+  --surface: #1a1a1e;
+  --button: #2a2a30;
+  --ink: #f2efe9;
+  --dim: #a2a2a8;
+  --dim2: #8d8d94;
+  --accent: #ff5a1f;
+  --warn: #ffb020;
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --tile-r: 18px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+body { min-height: 100vh; -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 12px; }
+
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-top: calc(var(--safe-t) + 18px);
+  padding-left: max(18px, var(--safe-l)); padding-right: max(18px, var(--safe-r));
+  padding-bottom: calc(var(--safe-b) + 112px); /* room for the player bar */
+}
+
+/* Header */
+header { display: flex; align-items: center; gap: 12px; height: 44px; }
+h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-height: 1; }
+.live { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--bg);
+  border-radius: 7px; padding: 4px 9px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bg); }
+.clock { margin-left: auto; font-size: 20px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* Grid */
+.hint { margin: 14px 0 0; font-size: 13px; color: var(--dim2); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; margin-top: 18px; }
+@media (min-width: 600px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px 20px; } }
+@media (min-width: 980px) { .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 32px 24px; } }
+
+.tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: left; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.face { position: relative; aspect-ratio: 1; width: 100%; border-radius: var(--tile-r); overflow: visible; transition: transform .12s ease; }
+.face img { width: 100%; height: 100%; display: block; border-radius: var(--tile-r); object-fit: cover; }
+.tile.offline .face img { opacity: .4; }
+.tile:active .face { transform: scale(.96); }
+.tile.current .face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+.name { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.show { font-size: 12px; font-weight: 500; color: var(--dim2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -6px; min-height: 15px; }
+
+.badge { position: absolute; top: 7px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; }
+.badge.fav { left: 7px; background: var(--bg); }
+.badge.state { right: 7px; background: var(--accent); }
+.badge.warn { right: 7px; background: var(--warn); color: var(--bg); font-weight: 700; font-size: 15px; }
+.badge.video { left: 7px; top: auto; bottom: 7px; background: var(--bg); }
+.badge svg { width: 13px; height: 13px; }
+.eq { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+.eq i { width: 3px; height: 11px; background: var(--bg); border-radius: 1px; transform-origin: bottom; animation: eq .9s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-duration: .7s; animation-delay: .15s; }
+.eq i:nth-child(3) { animation-duration: 1.1s; animation-delay: .3s; }
+.paused .eq i { animation-play-state: paused; }
+@keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+.spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--bg); border-top-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Player bar */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid #ffffff12;
+  padding: 10px max(14px, var(--safe-r)) calc(10px + var(--safe-b)) max(14px, var(--safe-l));
+}
+.bar-in { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.bar-open { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; text-align: left; }
+.bar-art { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; background: var(--button); }
+.meta { min-width: 0; }
+.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.8px; color: var(--dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.ctl { display: flex; align-items: center; gap: 8px; flex: none; }
+.round { width: 44px; height: 44px; border-radius: 50%; background: var(--button); display: grid; place-items: center; }
+.round svg { width: 22px; height: 22px; }
+.round.play { width: 52px; height: 52px; background: var(--accent); }
+.round.play svg { width: 26px; height: 26px; }
+.round .spin { width: 20px; height: 20px; border-width: 4px; }
+@media (max-width: 420px) { .bar .hide-sm { display: none; } }
+
+/* Full player */
+.sheet {
+  position: fixed; inset: 0; z-index: 30; background: var(--bg);
+  display: flex; flex-direction: column;
+  padding: calc(var(--safe-t) + 12px) max(22px, var(--safe-r)) calc(var(--safe-b) + 24px) max(22px, var(--safe-l));
+  transform: translateY(100%); transition: transform .28s cubic-bezier(.2,.8,.2,1);
+  background: linear-gradient(180deg, var(--mood, #26201c) 0%, var(--bg) 70%);
+}
+.sheet.open { transform: none; }
+.sheet-top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.close { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #00000033; }
+.close svg { width: 24px; height: 24px; }
+.stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 18px 0; }
+.big-art { width: min(100%, 420px, 46vh); aspect-ratio: 1; border-radius: 22px; object-fit: cover; box-shadow: 0 18px 50px #0007; background: var(--button); }
+video.big-art { aspect-ratio: 16/9; width: min(100%, 900px); object-fit: contain; background: #000; }
+.sheet-info { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+.sheet-info .title { font-size: clamp(24px, 6vw, 34px); white-space: normal; line-height: 1.15; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sheet-info .detail { font-size: 15px; color: var(--dim); }
+.sheet-ctl { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 22px; }
+.sheet-ctl .round { width: 56px; height: 56px; }
+.sheet-ctl .round svg { width: 26px; height: 26px; }
+.sheet-ctl .round.play { width: 76px; height: 76px; }
+.sheet-ctl .round.play svg { width: 34px; height: 34px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: var(--button); font-weight: 600; font-size: 15px; }
+.pill svg { width: 20px; height: 20px; }
+.sheet-extra { display: flex; justify-content: center; margin-top: 18px; min-height: 44px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 96px); transform: translateX(-50%); z-index: 40;
+  background: var(--ink); color: var(--bg); font-weight: 600; font-size: 14px; padding: 9px 16px; border-radius: 20px;
+  opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .eq i, .spin { animation: none; } .sheet { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Radio</h1><span class="live">LIVE</span>
+    <span class="clock" id="clock"></span>
+  </header>
+  <p class="hint">Tap to play. Press and hold a station to make it a favorite.</p>
+  <main class="grid" id="grid" aria-label="Stations"></main>
+</div>
+
+<div class="bar" id="bar">
+  <div class="bar-in">
+    <button class="bar-open" id="barOpen" aria-label="Open player">
+      <img class="bar-art" id="barArt" alt="">
+      <span class="meta"><span class="eyebrow" id="barMeta">Not playing</span><span class="title" id="barTitle" style="display:block">Pick a station</span></span>
+    </button>
+    <div class="ctl">
+      <button class="round hide-sm" id="barPrev" aria-label="Previous station"></button>
+      <button class="round play" id="barPlay" aria-label="Play"></button>
+      <button class="round" id="barNext" aria-label="Next station"></button>
+    </div>
+  </div>
+</div>
+
+<section class="sheet" id="sheet" aria-label="Player" aria-hidden="true">
+  <div class="sheet-top">
+    <button class="close" id="sheetClose" aria-label="Close player"></button>
+    <span class="live" id="sheetLive">LIVE</span>
+    <span style="width:44px"></span>
+  </div>
+  <div class="stage" id="stage"><img class="big-art" id="bigArt" alt=""></div>
+  <div class="sheet-info">
+    <div class="eyebrow" id="sheetMeta"></div>
+    <div class="title" id="sheetTitle"></div>
+    <div class="detail" id="sheetDetail"></div>
+  </div>
+  <div class="sheet-ctl">
+    <button class="round" id="favBtn" aria-label="Favorite"></button>
+    <button class="round" id="prevBtn" aria-label="Previous station"></button>
+    <button class="round play" id="playBtn" aria-label="Play"></button>
+    <button class="round" id="nextBtn" aria-label="Next station"></button>
+    <span style="width:56px"></span>
+  </div>
+  <div class="sheet-extra" id="sheetExtra"></div>
+</section>
+
+<div class="toast" id="toast" role="status"></div>
+<audio id="audio" preload="none"></audio>
+<video id="video" playsinline preload="none" hidden></video>
+
+<script>
+"use strict";
+const LOT = "https://live-test.thelotradio.com/live";
+// Same stations as the TV and handheld apps. meta = where the show title comes from.
+const STATIONS = [
+  { id: "nts1", name: "NTS 1", city: "London", logo: "nts", stream: "https://stream-relay-geo.ntslive.net/stream", meta: ["nts", "1"] },
+  { id: "nts2", name: "NTS 2", city: "London", logo: "nts", stream: "https://stream-relay-geo.ntslive.net/stream2", meta: ["nts", "2"] },
+  { id: "kiosk", name: "Kiosk Radio", city: "Brussels", logo: "kiosk", stream: "https://kioskradiobxl.out.airtime.pro/kioskradiobxl_b", meta: ["airtime", "kioskradiobxl"] },
+  { id: "dublab", name: "dublab", city: "Los Angeles", logo: "dublab", stream: "https://dublab.out.airtime.pro/dublab_a", meta: ["airtime", "dublab"] },
+  { id: "lyl", name: "LYL Radio", city: "Lyon", logo: "lyl", stream: "https://icecast.lyl.live/live" },
+  { id: "lot", name: "The Lot Radio", city: "Brooklyn", logo: "lot", stream: LOT + "/vaudio/index.m3u8", video: LOT + "/index.m3u8", hls: true },
+  { id: "wwfm", name: "Worldwide FM", city: "London", logo: "wwfm", stream: "https://worldwide-fm.radiocult.fm/stream", meta: ["radiocult", "worldwide-fm"] },
+  { id: "subtle", name: "Subtle Radio", city: "London", logo: "subtle", stream: "https://subtle-radio-dd2656d9.radiocult.fm/stream", meta: ["radiocult", "subtle-radio-dd2656d9"] },
+  { id: "cashmere", name: "Cashmere Radio", city: "Berlin", logo: "cashmere", stream: "https://cashmereradio.out.airtime.pro/cashmereradio_b", meta: ["airtime", "cashmereradio"] },
+  { id: "doyou", name: "Do!! You!!! Radio", city: "London", logo: "doyou", stream: "https://doyouworld.out.airtime.pro/doyouworld_a", meta: ["airtime", "doyouworld"] },
+  { id: "echobox", name: "Echobox Radio", city: "Amsterdam", logo: "echobox", stream: "https://play.streamnerd.nl/echobox/echobox/icecast.audio", probe: true },
+  { id: "rrfm", name: "RRFM · Radio Radio", city: "Amsterdam", logo: "rrfm", stream: "https://play.streamnerd.nl/radioradio/rrfm/playlist.m3u8", hls: true, probe: true,
+    offNote: "Radio Radio broadcasts during scheduled shows." },
+  { id: "operator", name: "Operator Radio", city: "Rotterdam", logo: "operator", stream: "https://origin.streamnerd.nl/operator/operator/icecast.audio", probe: true },
+];
+const byId = Object.fromEntries(STATIONS.map(s => [s.id, s]));
+
+// ---------- icons (24-unit, same as the TV app)
+const I = {
+  heart: '<path d="M12 21s-7.5-4.6-9.6-9.2C1 8.6 2.9 5 6.4 5c2.1 0 3.8 1.2 5.6 3.2C13.8 6.2 15.5 5 17.6 5c3.5 0 5.4 3.6 4 6.8C19.5 16.4 12 21 12 21z"/>',
+  prev: '<rect x="4" y="5" width="3" height="14" rx="1"/><path d="M20 5.5v13a1 1 0 0 1-1.6.8l-9-6.5a1 1 0 0 1 0-1.6l9-6.5A1 1 0 0 1 20 5.5z"/>',
+  next: '<rect x="17" y="5" width="3" height="14" rx="1"/><path d="M4 5.5v13a1 1 0 0 0 1.6.8l9-6.5a1 1 0 0 0 0-1.6l-9-6.5A1 1 0 0 0 4 5.5z"/>',
+  pause: '<rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/>',
+  play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/>',
+  retry: '<path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+  video: '<path d="M4 7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2.6l3.4-2.3A1 1 0 0 1 21 8.1v7.8a1 1 0 0 1-1.6.8L16 14.4V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
+  down: '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const svg = (name, fill = "currentColor", extra = "") => `<svg viewBox="0 0 24 24" fill="${fill}" ${extra} aria-hidden="true">${I[name]}</svg>`;
+
+// ---------- storage (best effort)
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// ---------- state
+const state = {
+  favs: new Set(store.get("favs", [])),
+  current: null,          // station id
+  status: "idle",         // idle | loading | playing | paused | error
+  shows: {},              // id -> {title, detail, image}
+  offline: {},            // id -> true when the stream is missing
+  watching: false,        // The Lot: video view
+};
+const audio = document.getElementById("audio");
+const video = document.getElementById("video");
+const nativeHls = audio.canPlayType("application/vnd.apple.mpegurl") !== "";
+let hls = null;
+
+const ordered = () => [...STATIONS.filter(s => state.favs.has(s.id)), ...STATIONS.filter(s => !state.favs.has(s.id))];
+const logoUrl = s => `logos/${s.logo}.png`;
+const absUrl = u => new URL(u, location.href).href;
+
+// ---------- now-playing info
+async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
+const decode = s => { const t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value.trim(); };
+
+async function fetchShow(s) {
+  if (!s.meta) return null;
+  const [kind, key] = s.meta;
+  try {
+    if (kind === "nts") {
+      const d = await getJSON("https://www.nts.live/api/v2/live");
+      const r = d.results.find(x => x.channel_name === key); if (!r) return null;
+      const det = r.now?.embeds?.details || {};
+      const loc = det.location_long && det.location_long !== s.city ? det.location_long : null;
+      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null };
+    }
+    if (kind === "airtime") {
+      const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2`);
+      const show = d.shows?.current; const md = d.tracks?.current?.metadata;
+      const track = md ? [md.artist_name, md.track_title].filter(Boolean).join(" – ") : null;
+      const img = show?.image_path && show.image_path.startsWith("http") ? show.image_path : null;
+      return show ? { title: decode(show.name), detail: track || null, image: img } : null;
+    }
+    if (kind === "radiocult") {
+      const d = await getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`);
+      const c = d.result?.content; return c && typeof c === "object" ? { title: decode(c.title) } : null;
+    }
+  } catch (e) { console.warn("show", s.id, e); }
+  return null;
+}
+
+async function refreshShows() {
+  await Promise.all(STATIONS.map(async s => {
+    const show = await fetchShow(s); if (show) state.shows[s.id] = show;
+  }));
+  render(); updateSession();
+}
+
+// A missing stream (404/410/403) = the station isn't broadcasting. Only for hosts that allow the check.
+async function probe(s) {
+  if (!s.probe) return;
+  try {
+    const r = await fetch(s.stream, { method: "GET", headers: { Range: "bytes=0-1" }, cache: "no-store" });
+    state.offline[s.id] = [403, 404, 410].includes(r.status);
+    try { r.body?.cancel(); } catch {}
+  } catch { /* unknown: leave as is */ }
+}
+async function probeAll() { await Promise.all(STATIONS.map(probe)); render(); }
+
+// ---------- playback
+function media() { return state.current && byId[state.current].id === "lot" && state.watching ? video : audio; }
+
+function stopAll() {
+  for (const m of [audio, video]) { m.pause(); m.removeAttribute("src"); m.load(); }
+  if (hls) { hls.destroy(); hls = null; }
+}
+
+function attach(el, url, isHls) {
+  if (isHls && !nativeHls && window.Hls && Hls.isSupported()) {
+    hls = new Hls({ lowLatencyMode: false, maxBufferLength: 20, capLevelToPlayerSize: true });
+    hls.loadSource(url); hls.attachMedia(el);
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(d.response?.code === 404); });
+  } else {
+    el.src = url;
+  }
+}
+
+function play(id, { watch = false } = {}) {
+  const s = byId[id];
+  stopAll();
+  state.current = id; state.watching = watch && !!s.video; state.status = "loading";
+  store.set("last", id);
+  const el = media();
+  attach(el, state.watching ? s.video : s.stream, s.hls);
+  el.play().catch(err => { if (err.name === "NotAllowedError") { state.status = "paused"; render(); } });
+  render(); updateSession();
+}
+
+function fail(missing) {
+  const s = byId[state.current]; if (!s) return;
+  if (missing) state.offline[s.id] = true;
+  state.status = "error"; render(); updateSession();
+}
+
+function togglePlay() {
+  if (!state.current) { const last = store.get("last", null); play(byId[last] ? last : ordered()[0].id); return; }
+  if (state.status === "error") { play(state.current, { watch: state.watching }); return; }
+  const el = media();
+  if (state.status === "playing" || state.status === "loading") { el.pause(); state.status = "paused"; render(); }
+  else play(state.current, { watch: state.watching }); // resume at the live edge
+}
+
+// Previous / next in the displayed order, wrapping, skipping stations known to be offline.
+function step(delta) {
+  const list = ordered();
+  let i = list.findIndex(s => s.id === state.current); if (i < 0) i = delta > 0 ? -1 : 0;
+  for (let k = 0; k < list.length; k++) { i = (i + delta + list.length) % list.length; if (!state.offline[list[i].id]) break; }
+  play(list[i].id);
+}
+
+function toggleFav(id) {
+  if (state.favs.has(id)) state.favs.delete(id); else state.favs.add(id);
+  store.set("favs", [...state.favs]);
+  toast(state.favs.has(id) ? `${byId[id].name} added to favorites` : `${byId[id].name} removed from favorites`);
+  render();
+}
+
+for (const el of [audio, video]) {
+  el.addEventListener("playing", () => { if (el === media()) { state.status = "playing"; state.offline[state.current] = false; render(); updateSession(); } });
+  el.addEventListener("waiting", () => { if (el === media() && state.status !== "paused") { state.status = "loading"; render(); } });
+  el.addEventListener("pause", () => { if (el === media() && state.status === "playing") { state.status = "paused"; render(); updateSession(); } });
+  el.addEventListener("error", () => { if (el === media() && el.getAttribute("src")) fail(byId[state.current]?.probe); });
+}
+
+// ---------- lock screen / control centre
+function updateSession() {
+  if (!("mediaSession" in navigator) || !state.current) return;
+  const s = byId[state.current], show = state.shows[s.id];
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: state.status === "error" ? "Stream unavailable" : (show?.title || `Live from ${s.city}`),
+    artist: s.name, album: "Radio",
+    artwork: [{ src: show?.image ? show.image : absUrl(logoUrl(s)), sizes: "320x320", type: show?.image ? "image/jpeg" : "image/png" }],
+  });
+  navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
+}
+if ("mediaSession" in navigator) {
+  const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
+  h("play", () => togglePlay()); h("pause", () => togglePlay());
+  h("nexttrack", () => step(1)); h("previoustrack", () => step(-1));
+  h("stop", () => { stopAll(); state.status = "paused"; render(); });
+}
+
+// ---------- rendering
+const grid = document.getElementById("grid");
+function tileHTML(s) {
+  const cur = s.id === state.current, off = !!state.offline[s.id], show = state.shows[s.id];
+  let badge = "";
+  if (cur && (state.status === "playing" || state.status === "paused")) badge = `<span class="badge state ${state.status === "paused" ? "paused" : ""}"><span class="eq"><i></i><i></i><i></i></span></span>`;
+  else if (cur && state.status === "loading") badge = `<span class="badge state"><span class="spin"></span></span>`;
+  else if (cur && state.status === "error") badge = `<span class="badge warn">!</span>`;
+  const sub = off ? "Offline" : (show?.title || "");
+  return `<button class="tile${cur ? " current" : ""}${off ? " offline" : ""}" data-id="${s.id}" aria-label="${s.name}${state.favs.has(s.id) ? ", favorite" : ""}${off ? ", offline" : ""}">
+    <span class="face"><img src="${logoUrl(s)}" alt="" loading="lazy">
+      ${state.favs.has(s.id) ? `<span class="badge fav">${svg("heart", "var(--accent)")}</span>` : ""}
+      ${s.video ? `<span class="badge video">${svg("video", "var(--ink)")}</span>` : ""}${badge}</span>
+    <span class="name">${s.name}</span><span class="show">${escapeHTML(sub)}</span></button>`;
+}
+const escapeHTML = t => (t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function playIcon() {
+  return state.status === "playing" ? svg("pause", "var(--bg)")
+    : state.status === "loading" ? '<span class="spin"></span>'
+    : state.status === "error" ? `<span style="color:var(--bg);display:grid">${svg("retry", "none")}</span>`
+    : svg("play", "var(--bg)");
+}
+
+function render() {
+  grid.innerHTML = ordered().map(tileHTML).join("");
+  const s = state.current && byId[state.current], show = s && state.shows[s.id];
+  const lead = { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
+  const meta = !s ? lead : state.status === "error" ? `${lead} · ${s.name}` : `${lead} · ${s.name} · ${s.city}`;
+  const offAir = s && state.status === "error" && state.offline[s.id];
+  const title = !s ? "Pick a station" : state.status === "error" ? (offAir ? "Off air right now" : "Stream unavailable") : (show?.title || `Live from ${s.city}`);
+  const art = s ? (show?.image || logoUrl(s)) : "icons/icon-192.png";
+  document.getElementById("barMeta").textContent = meta;
+  document.getElementById("barTitle").textContent = title;
+  const barArt = document.getElementById("barArt"); if (barArt.getAttribute("src") !== art) barArt.src = art;
+  for (const id of ["barPlay", "playBtn"]) { const b = document.getElementById(id); b.innerHTML = playIcon(); b.setAttribute("aria-label", { playing: "Pause", loading: "Pause", error: "Retry" }[state.status] || "Play"); }
+  // sheet
+  document.getElementById("sheetMeta").textContent = meta;
+  document.getElementById("sheetTitle").textContent = title;
+  document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
+  const live = document.getElementById("sheetLive");
+  live.textContent = offAir ? "OFF AIR" : "LIVE"; live.style.background = offAir ? "var(--button)" : ""; live.style.color = offAir ? "var(--dim)" : "";
+  const fav = s && state.favs.has(s.id);
+  const favBtn = document.getElementById("favBtn"); favBtn.innerHTML = svg("heart", fav ? "var(--accent)" : "none", `stroke="${fav ? "var(--accent)" : "var(--ink)"}" stroke-width="2" stroke-linejoin="round"`);
+  favBtn.setAttribute("aria-pressed", fav ? "true" : "false");
+  const stage = document.getElementById("stage"), bigArt = document.getElementById("bigArt");
+  if (s && s.video && state.watching) {
+    if (video.hidden || video.parentElement !== stage) { stage.appendChild(video); video.hidden = false; video.className = "big-art"; bigArt.hidden = true; }
+  } else {
+    video.hidden = true; bigArt.hidden = false; if (bigArt.getAttribute("src") !== art) bigArt.src = art;
+  }
+  const extra = document.getElementById("sheetExtra");
+  extra.innerHTML = s && s.video && state.status !== "error"
+    ? `<button class="pill" id="watchBtn">${svg("video", "var(--ink)")}${state.watching ? "Back to audio only" : "Watch video"}</button>` : "";
+  const wb = document.getElementById("watchBtn"); if (wb) wb.onclick = () => play(state.current, { watch: !state.watching });
+  // mood colour from the artwork's average
+  moodFrom(art);
+}
+
+let moodSrc = null;
+function moodFrom(src) {
+  if (src === moodSrc) return; moodSrc = src;
+  const img = new Image(); img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const c = document.createElement("canvas"); c.width = c.height = 1;
+      const x = c.getContext("2d"); x.drawImage(img, 0, 0, 1, 1);
+      let [r, g, b] = x.getImageData(0, 0, 1, 1).data;
+      const k = 0.32 * 255 / Math.max(r, g, b, 1); // keep it dark
+      document.getElementById("sheet").style.setProperty("--mood", `rgb(${(r * k) | 0},${(g * k) | 0},${(b * k) | 0})`);
+    } catch { document.getElementById("sheet").style.removeProperty("--mood"); }
+  };
+  img.src = src;
+}
+
+// ---------- input
+let holdTimer = null, held = false;
+grid.addEventListener("pointerdown", e => {
+  const t = e.target.closest(".tile"); if (!t) return;
+  held = false; clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { held = true; navigator.vibrate?.(15); toggleFav(t.dataset.id); }, 550);
+});
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) grid.addEventListener(ev, () => clearTimeout(holdTimer));
+grid.addEventListener("contextmenu", e => e.preventDefault());
+grid.addEventListener("click", e => {
+  const t = e.target.closest(".tile"); if (!t) return;
+  if (held) { held = false; return; }
+  const id = t.dataset.id;
+  if (id === state.current && state.status !== "error") openSheet(); else play(id);
+});
+
+const sheet = document.getElementById("sheet");
+function openSheet() { sheet.classList.add("open"); sheet.setAttribute("aria-hidden", "false"); }
+function closeSheet() {
+  sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true");
+  if (state.watching && state.current) play(state.current); // video off when the player closes
+}
+document.getElementById("barOpen").onclick = () => state.current ? openSheet() : togglePlay();
+document.getElementById("sheetClose").onclick = closeSheet;
+document.getElementById("barPlay").onclick = document.getElementById("playBtn").onclick = togglePlay;
+document.getElementById("barPrev").onclick = document.getElementById("prevBtn").onclick = () => step(-1);
+document.getElementById("barNext").onclick = document.getElementById("nextBtn").onclick = () => step(1);
+document.getElementById("favBtn").onclick = () => state.current && toggleFav(state.current);
+for (const [id, name] of [["barPrev", "prev"], ["barNext", "next"], ["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
+document.getElementById("sheetClose").innerHTML = svg("down", "none");
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, textarea")) return;
+  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowRight" && e.shiftKey) step(1);
+  else if (e.key === "ArrowLeft" && e.shiftKey) step(-1);
+  else if (e.key === "Escape") closeSheet();
+});
+
+// swipe down to close the player
+let y0 = null;
+sheet.addEventListener("touchstart", e => { y0 = e.touches[0].clientY; }, { passive: true });
+sheet.addEventListener("touchend", e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) closeSheet(); y0 = null; });
+
+let toastTimer;
+function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800); }
+
+function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); }
+
+// ---------- start
+tick(); setInterval(tick, 10000);
+render();
+refreshShows(); setInterval(refreshShows, 120000);
+probeAll(); setInterval(probeAll, 300000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshShows(); });
+</script>
+<!-- hls.js only for browsers without built-in HLS (Safari on iPhone/iPad/Mac plays it natively) -->
+<script>
+if (!document.createElement("audio").canPlayType("application/vnd.apple.mpegurl")) {
+  const sc = document.createElement("script");
+  sc.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"; sc.async = true; document.head.appendChild(sc);
+}
+</script>
+</body>
+</html>
