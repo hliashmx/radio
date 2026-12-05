@@ -127,6 +127,8 @@ video.big-art { aspect-ratio: 16/9; width: min(100%, 900px); object-fit: contain
 .sheet-info .title { font-size: clamp(24px, 6vw, 34px); white-space: normal; line-height: 1.15; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .sheet-info .detail { font-size: 15px; color: var(--dim); }
+.sheet-info .next { font-size: 14px; color: var(--dim2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sheet-info .next b { color: var(--dim); font-weight: 600; letter-spacing: .6px; text-transform: uppercase; font-size: 11px; margin-right: 6px; }
 .sheet-ctl { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 22px; }
 .sheet-ctl .round { width: 56px; height: 56px; }
 .sheet-ctl .round svg { width: 26px; height: 26px; }
@@ -181,6 +183,7 @@ video.big-art { aspect-ratio: 16/9; width: min(100%, 900px); object-fit: contain
     <div class="eyebrow" id="sheetMeta"></div>
     <div class="title" id="sheetTitle"></div>
     <div class="detail" id="sheetDetail"></div>
+    <div class="next" id="sheetNext"></div>
   </div>
   <div class="sheet-ctl">
     <button class="round" id="favBtn" aria-label="Favorite"></button>
@@ -259,30 +262,44 @@ const absUrl = u => new URL(u, location.href).href;
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 const decode = s => { const t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value.trim(); };
 
+// Shows carry: title, detail, image, end (ms, when known) and next {title, start ms} for the "Up next" line.
+let ntsOnce = null; // NTS 1 and NTS 2 share one request per refresh
 async function fetchShow(s) {
   if (!s.meta) return null;
   const [kind, key] = s.meta;
   try {
     if (kind === "nts") {
-      const d = await getJSON("https://www.nts.live/api/v2/live");
+      const d = await (ntsOnce ||= getJSON("https://www.nts.live/api/v2/live"));
       const r = d.results.find(x => x.channel_name === key); if (!r) return null;
       const det = r.now?.embeds?.details || {};
       const loc = det.location_long && det.location_long !== s.city ? det.location_long : null;
-      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null };
+      const next = r.next?.broadcast_title ? { title: decode(r.next.broadcast_title), start: Date.parse(r.next.start_timestamp) } : null;
+      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null, end: Date.parse(r.now.end_timestamp) || null, next };
     }
     if (kind === "airtime") {
       const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2`);
       const show = d.shows?.current; const md = d.tracks?.current?.metadata;
       const track = md ? [md.artist_name, md.track_title].filter(Boolean).join(" – ") : null;
       const img = show?.image_path && show.image_path.startsWith("http") ? show.image_path : null;
-      return show ? { title: decode(show.name), detail: track || null, image: img } : null;
+      // Airtime times are in each station's own clock (Kiosk: Brussels, Do!! You!!!: UTC), so measure the offset
+      // from schedulerTime ("now" on that clock), rounded to 15 minutes.
+      const asUtc = t => Date.parse(String(t).replace(" ", "T") + "Z");
+      const off = Math.round((asUtc(d.station?.schedulerTime) - Date.now()) / 9e5) * 9e5;
+      const at = t => { const v = asUtc(t) - off; return Number.isFinite(v) ? v : null; };
+      const n = d.shows?.next?.[0];
+      return show ? { title: decode(show.name), detail: track || null, image: img, end: at(show.ends),
+        next: n ? { title: decode(n.name), start: at(n.starts) } : null } : null;
     }
     if (kind === "lot") {
       // The Lot's schedule, collected every hour by this site's GitHub Action (their site blocks direct reads).
       const d = await getJSON("lot-schedule.json");
       const now = Date.now();
-      const on = d.shows.find(x => Date.parse(x.start) <= now && now < Date.parse(x.end));
-      return on ? { title: on.title, detail: on.genres.length ? on.genres.join(" · ") : null } : null;
+      const list = d.shows.map(x => ({ ...x, s: Date.parse(x.start), e: Date.parse(x.end) })).sort((a, b) => a.s - b.s);
+      const on = list.find(x => x.s <= now && now < x.e);
+      const nx = list.find(x => x.s >= (on ? on.e : now));
+      const next = nx ? { title: nx.title, start: nx.s } : null;
+      return on ? { title: on.title, detail: on.genres?.length ? on.genres.join(" · ") : null, end: on.e, next }
+        : next ? { title: null, next } : null;
     }
     if (kind === "radiocult") {
       const d = await getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`);
@@ -292,11 +309,27 @@ async function fetchShow(s) {
   return null;
 }
 
+let showTimer = null;
 async function refreshShows() {
+  ntsOnce = null;
   await Promise.all(STATIONS.map(async s => {
-    const show = await fetchShow(s); if (show) state.shows[s.id] = show;
+    const show = await fetchShow(s); if (show) state.shows[s.id] = show; else delete state.shows[s.id];
   }));
   render(); updateSession();
+  // Refresh again just after the soonest show change, so titles flip on time rather than up to 2 minutes late.
+  const now = Date.now();
+  const ends = Object.values(state.shows).flatMap(x => [x.end, x.next?.start]).filter(t => t > now);
+  clearTimeout(showTimer);
+  if (ends.length) showTimer = setTimeout(refreshShows, Math.min(...ends) - now + 20000);
+}
+
+const hhmm = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+function nextLine(show) {
+  const n = show?.next; if (!n?.title || !n.start) return "";
+  const d = new Date(n.start), today = new Date();
+  const tmr = new Date(today); tmr.setDate(today.getDate() + 1);
+  const day = d.toDateString() === today.toDateString() ? "" : d.toDateString() === tmr.toDateString() ? "Tomorrow " : d.toLocaleDateString([], { weekday: "short" }) + " ";
+  return `${day}${hhmm(n.start)} · ${n.title}`;
 }
 
 // A missing stream (404/410/403) = the station isn't broadcasting. Only for hosts that allow the check.
@@ -322,34 +355,68 @@ function attach(el, url, isHls) {
   if (isHls && !nativeHls && window.Hls && Hls.isSupported()) {
     hls = new Hls({ lowLatencyMode: false, maxBufferLength: 20, capLevelToPlayerSize: true });
     hls.loadSource(url); hls.attachMedia(el);
-    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(d.response?.code === 404); });
+    hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) streamError([403, 404, 410].includes(d.response?.code)); });
   } else {
     el.src = url;
   }
 }
 
-function play(id, { watch = false } = {}) {
+// Auto-reconnect: a dropped stream (Wi-Fi to 4G, a tunnel, a server hiccup) is retried quietly
+// before "Can't connect" shows. wantPlay = the listener wants sound (false after they pause).
+const RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
+let wantPlay = false, retries = 0, retryTimer = null, stallTimer = null, steadyTimer = null;
+function clearRetry() { clearTimeout(retryTimer); clearTimeout(stallTimer); clearTimeout(steadyTimer); }
+
+function play(id, { watch = false, retry = false } = {}) {
   const s = byId[id];
+  clearRetry();
+  if (!retry) { retries = 0; state.reconnecting = false; }
   stopAll();
-  state.current = id; state.watching = watch && !!s.video; state.status = "loading";
+  state.current = id; state.watching = watch && !!s.video; state.status = "loading"; wantPlay = true;
   store.set("last", id);
   const el = media();
   attach(el, state.watching ? s.video : s.stream, s.hls);
-  el.play().catch(err => { if (err.name === "NotAllowedError") { state.status = "paused"; render(); } });
+  el.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; state.status = "paused"; state.reconnecting = false; render(); } });
+  armStall();
   render(); updateSession();
 }
 
+function reconnect() {
+  if (!state.current || !wantPlay) return;
+  clearRetry();
+  if (retries >= RETRY_DELAYS.length) { fail(false); return; }
+  const delay = RETRY_DELAYS[retries++];
+  state.status = "loading"; state.reconnecting = true; render(); updateSession();
+  retryTimer = setTimeout(() => play(state.current, { watch: state.watching, retry: true }), delay);
+}
+
+// The stream errored. Off air (missing stream) stops; anything else reconnects.
+async function streamError(missing) {
+  const s = byId[state.current]; if (!s || !wantPlay) return;
+  if (!missing && s.probe) { await probe(s); missing = !!state.offline[s.id]; }
+  if (missing) fail(true); else reconnect();
+}
+
+// Buffering that never recovers (common after a network switch) counts as a drop.
+function armStall() { clearTimeout(stallTimer); stallTimer = setTimeout(() => { if (wantPlay && state.status !== "playing") streamError(false); }, 15000); }
+
 function fail(missing) {
   const s = byId[state.current]; if (!s) return;
+  clearRetry(); wantPlay = false; state.reconnecting = false;
+  stopAll();
   if (missing) state.offline[s.id] = true;
   state.status = "error"; render(); updateSession();
+}
+
+function pauseNow() {
+  wantPlay = false; clearRetry(); state.reconnecting = false;
+  media().pause(); state.status = "paused"; render(); updateSession();
 }
 
 function togglePlay() {
   if (!state.current) { const last = store.get("last", null); play(byId[last] ? last : ordered()[0].id); return; }
   if (state.status === "error") { play(state.current, { watch: state.watching }); return; }
-  const el = media();
-  if (state.status === "playing" || state.status === "loading") { el.pause(); state.status = "paused"; render(); }
+  if (state.status === "playing" || state.status === "loading") pauseNow();
   else play(state.current, { watch: state.watching }); // resume at the live edge
 }
 
@@ -369,11 +436,26 @@ function toggleFav(id) {
 }
 
 for (const el of [audio, video]) {
-  el.addEventListener("playing", () => { if (el === media()) { state.status = "playing"; state.offline[state.current] = false; render(); updateSession(); } });
-  el.addEventListener("waiting", () => { if (el === media() && state.status !== "paused") { state.status = "loading"; render(); } });
-  el.addEventListener("pause", () => { if (el === media() && state.status === "playing") { state.status = "paused"; render(); updateSession(); } });
-  el.addEventListener("error", () => { if (el === media() && el.getAttribute("src")) fail(byId[state.current]?.probe); });
+  el.addEventListener("playing", () => {
+    if (el !== media()) return;
+    clearTimeout(stallTimer); clearTimeout(retryTimer);
+    state.status = "playing"; state.reconnecting = false; state.offline[state.current] = false;
+    clearTimeout(steadyTimer); steadyTimer = setTimeout(() => { retries = 0; }, 20000); // only a steady stream earns fresh retries
+    render(); updateSession();
+  });
+  for (const ev of ["waiting", "stalled"]) el.addEventListener(ev, () => {
+    if (el !== media() || !wantPlay) return;
+    clearTimeout(steadyTimer);
+    if (state.status !== "loading") { state.status = "loading"; render(); }
+    armStall();
+  });
+  // A pause we didn't ask for (headphones out, Control Centre) = the listener paused. A live stream "ending" = a drop.
+  el.addEventListener("pause", () => { if (el === media() && !el.ended && state.status === "playing") { wantPlay = false; clearRetry(); state.status = "paused"; render(); updateSession(); } });
+  el.addEventListener("ended", () => { if (el === media()) streamError(false); });
+  el.addEventListener("error", () => { if (el === media() && el.getAttribute("src")) streamError(false); });
 }
+// Back online: reconnect straight away instead of waiting out the retry delay.
+window.addEventListener("online", () => { if (wantPlay && state.status !== "playing") { retries = 0; play(state.current, { watch: state.watching, retry: true }); } });
 
 // ---------- lock screen / control centre
 function updateSession() {
@@ -390,7 +472,7 @@ if ("mediaSession" in navigator) {
   const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
   h("play", () => togglePlay()); h("pause", () => togglePlay());
   h("nexttrack", () => step(1)); h("previoustrack", () => step(-1));
-  h("stop", () => { stopAll(); state.status = "paused"; render(); });
+  h("stop", () => { wantPlay = false; clearRetry(); state.reconnecting = false; stopAll(); state.status = "paused"; render(); });
 }
 
 // ---------- rendering
@@ -420,7 +502,7 @@ function playIcon() {
 function render() {
   grid.innerHTML = ordered().map(tileHTML).join("");
   const s = state.current && byId[state.current], show = s && state.shows[s.id];
-  const lead = { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
+  const lead = state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
   const meta = !s ? lead : state.status === "error" ? `${lead} · ${s.name}` : `${lead} · ${s.name} · ${s.city}`;
   const offAir = s && state.status === "error" && state.offline[s.id];
   const title = !s ? "Pick a station" : state.status === "error" ? (offAir ? "Off air right now" : "Stream unavailable") : (show?.title || `Live from ${s.city}`);
@@ -433,6 +515,9 @@ function render() {
   document.getElementById("sheetMeta").textContent = meta;
   document.getElementById("sheetTitle").textContent = title;
   document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
+  const nl = s && !offAir ? nextLine(show) : "";
+  const nextEl = document.getElementById("sheetNext");
+  nextEl.innerHTML = nl ? `<b>Up next</b>${escapeHTML(nl)}` : "";
   const live = document.getElementById("sheetLive");
   live.textContent = offAir ? "OFF AIR" : "LIVE"; live.style.background = offAir ? "var(--button)" : ""; live.style.color = offAir ? "var(--dim)" : "";
   const fav = s && state.favs.has(s.id);
