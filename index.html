@@ -255,7 +255,8 @@ const nativeHls = audio.canPlayType("application/vnd.apple.mpegurl") !== "";
 let hls = null;
 
 const ordered = () => [...STATIONS.filter(s => state.favs.has(s.id)), ...STATIONS.filter(s => !state.favs.has(s.id))];
-const logoUrl = s => `logos/${s.logo}.png`;
+const logoUrl = s => `logos/${s.logo}.png?v=2`;          // 360px: grid and player bar
+const bigLogoUrl = s => `logos/big/${s.logo}.png?v=2`;   // 1024px: full player and lock screen
 const absUrl = u => new URL(u, location.href).href;
 
 // ---------- now-playing info
@@ -486,7 +487,7 @@ function updateSession() {
   navigator.mediaSession.metadata = new MediaMetadata({
     title: state.status === "error" ? "Stream unavailable" : (show?.title || `Live from ${s.city}`),
     artist: s.name, album: "Radio",
-    artwork: [{ src: show?.image ? show.image : absUrl(logoUrl(s)), sizes: "320x320", type: show?.image ? "image/jpeg" : "image/png" }],
+    artwork: [{ src: show?.image ? show.image : absUrl(bigLogoUrl(s)), sizes: show?.image ? "320x320" : "1024x1024", type: show?.image ? "image/jpeg" : "image/png" }],
   });
   navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
 }
@@ -549,7 +550,8 @@ function render() {
   if (s && s.video && state.watching) {
     if (video.hidden || video.parentElement !== stage) { stage.appendChild(video); video.hidden = false; video.className = "big-art"; bigArt.hidden = true; }
   } else {
-    video.hidden = true; bigArt.hidden = false; if (bigArt.getAttribute("src") !== art) bigArt.src = art;
+    const big = s ? (show?.image || bigLogoUrl(s)) : art;
+    video.hidden = true; bigArt.hidden = false; if (bigArt.getAttribute("src") !== big) bigArt.src = big;
   }
   const extra = document.getElementById("sheetExtra");
   extra.innerHTML = s && s.video && state.status !== "error"
