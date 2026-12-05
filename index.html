@@ -98,7 +98,7 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .bar-open { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; text-align: left; }
 .bar-art { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; flex: none; background: var(--button); }
 .meta { min-width: 0; }
-.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.8px; color: var(--dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eyebrow { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; color: var(--dim); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .ctl { display: flex; align-items: center; gap: 8px; flex: none; }
 .round { width: 44px; height: 44px; border-radius: 50%; background: var(--button); display: grid; place-items: center; }
@@ -121,8 +121,8 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .close { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #00000033; }
 .close svg { width: 24px; height: 24px; }
 .stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 18px 0; }
-.big-art { width: min(100%, 420px, 46vh); aspect-ratio: 1; border-radius: 22px; object-fit: cover; box-shadow: 0 18px 50px #0007; background: var(--button); }
-video.big-art { aspect-ratio: 16/9; width: min(100%, 900px); object-fit: contain; background: #000; }
+.big-art { width: min(100%, 420px, 46vh); aspect-ratio: 1; border-radius: 12.5%; /* logos have ~12.2% transparent corners */ object-fit: cover; box-shadow: 0 18px 50px #0007; background: var(--button); }
+video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px); object-fit: contain; background: #000; }
 .sheet-info { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 .sheet-info .title { font-size: clamp(24px, 6vw, 34px); white-space: normal; line-height: 1.15; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -279,7 +279,7 @@ async function fetchShow(s) {
     if (kind === "airtime") {
       const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2`);
       const show = d.shows?.current; const md = d.tracks?.current?.metadata;
-      const track = md ? [md.artist_name, md.track_title].filter(Boolean).join(" – ") : null;
+      const track = md ? [md.artist_name, md.track_title].filter(Boolean).join(" – ").replace(/\.(mp3|m4a|aac|wav|flac|ogg)$/i, "") : null;
       const img = show?.image_path && show.image_path.startsWith("http") ? show.image_path : null;
       // Airtime times are in each station's own clock (Kiosk: Brussels, Do!! You!!!: UTC), so measure the offset
       // from schedulerTime ("now" on that clock), rounded to 15 minutes.
