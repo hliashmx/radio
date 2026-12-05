@@ -302,8 +302,18 @@ async function fetchShow(s) {
         : next ? { title: null, next } : null;
     }
     if (kind === "radiocult") {
-      const d = await getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`);
-      const c = d.result?.content; return c && typeof c === "object" ? { title: decode(c.title) } : null;
+      // Live title from Radiocult; the schedule (for "up next") comes from this site's hourly GitHub Action,
+      // because Radiocult's schedule API only answers its own site.
+      const [live, sched] = await Promise.all([
+        getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`),
+        getJSON("radiocult-schedule.json").catch(() => null),
+      ]);
+      const c = live.result?.content, now = Date.now();
+      const onAir = c && typeof c === "object" && c.title ? c : null;
+      const end = onAir ? Date.parse(onAir.endDateUtc) || null : null;
+      const nx = (sched?.stations?.[key] || []).find(x => Date.parse(x.start) >= (end || now));
+      const next = nx ? { title: decode(nx.title), start: Date.parse(nx.start) } : null;
+      return onAir ? { title: decode(onAir.title), end, next } : next ? { title: null, next } : null;
     }
   } catch (e) { console.warn("show", s.id, e); }
   return null;

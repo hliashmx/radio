@@ -1,4 +1,5 @@
-# Publishes the site to GitHub Pages, with The Lot Radio's schedule collected fresh (lot-schedule.json).
+# Publishes the site to GitHub Pages, with schedules collected fresh: The Lot (lot-schedule.json) and
+# Worldwide FM + Subtle (radiocult-schedule.json).
 # Runs on every push and every hour; the schedule covers the next day, so a late run doesn't matter.
 name: Publish
 on:
@@ -28,10 +29,12 @@ jobs:
       - name: Collect The Lot Radio's schedule
         # If their page changes and nothing is found, publish anyway without it (the app then shows no title).
         run: python3 scripts/lot_schedule.py lot-schedule.json || echo '{"shows":[]}' > lot-schedule.json
+      - name: Collect the Radiocult schedules (Worldwide FM, Subtle)
+        run: python3 scripts/radiocult_schedule.py radiocult-schedule.json || echo '{"stations":{}}' > radiocult-schedule.json
       - name: Assemble the site
         run: |
           mkdir _site
-          cp -R index.html manifest.webmanifest lot-schedule.json logos icons _site/
+          cp -R index.html manifest.webmanifest lot-schedule.json radiocult-schedule.json logos icons _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
