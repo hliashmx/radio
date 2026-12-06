@@ -138,6 +138,19 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 .pill svg { width: 20px; height: 20px; }
 .sheet-extra { display: flex; justify-content: center; margin-top: 18px; min-height: 44px; }
 
+/* Now playing: the song (not the show), where the station says what it is */
+.np { margin-top: 12px; min-height: 22px; }
+.np-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 12px; border-radius: 16px; background: #ffffff10; }
+.np-art { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; background: var(--button); }
+.np-text { min-width: 0; flex: 1 1 160px; }
+.np-text .eyebrow { font-size: 10px; }
+.np-song { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.np-artist { font-size: 14px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-status { font-size: 13px; color: var(--dim2); }
+a.pill { color: var(--ink); text-decoration: none; flex: none; }
+.np .pill { height: 40px; font-size: 14px; }
+.np .pill svg { width: 18px; height: 18px; }
+
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 96px); transform: translateX(-50%); z-index: 40;
   background: var(--ink); color: var(--bg); font-weight: 600; font-size: 14px; padding: 9px 16px; border-radius: 20px;
   opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -184,6 +197,7 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
     <div class="title" id="sheetTitle"></div>
     <div class="detail" id="sheetDetail"></div>
     <div class="next" id="sheetNext"></div>
+    <div class="np" id="np"></div>
   </div>
   <div class="sheet-ctl">
     <button class="round" id="favBtn" aria-label="Favorite"></button>
@@ -231,6 +245,7 @@ const I = {
   retry: '<path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
   video: '<path d="M4 7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2.6l3.4-2.3A1 1 0 0 1 21 8.1v7.8a1 1 0 0 1-1.6.8L16 14.4V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
   down: '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 const svg = (name, fill = "currentColor", extra = "") => `<svg viewBox="0 0 24 24" fill="${fill}" ${extra} aria-hidden="true">${I[name]}</svg>`;
 
@@ -248,6 +263,7 @@ const state = {
   shows: {},              // id -> {title, detail, image}
   offline: {},            // id -> true when the stream is missing
   watching: false,        // The Lot: video view
+  track: null,            // selected station's song: {id, status: loading|ok|none|error, artist, title, end, art}
 };
 const audio = document.getElementById("audio");
 const video = document.getElementById("video");
@@ -262,6 +278,85 @@ const absUrl = u => new URL(u, location.href).href;
 // ---------- now-playing info
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 const decode = s => { const t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value.trim(); };
+const AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg)$/i;
+
+// Airtime times are in each station's own clock (Kiosk: Brussels, Do!! You!!!: UTC), so measure the offset
+// from schedulerTime ("now" on that clock), rounded to 15 minutes. Returns a converter to epoch ms.
+function airtimeClock(d) {
+  const asUtc = t => Date.parse(String(t).replace(" ", "T") + "Z");
+  const off = Math.round((asUtc(d.station?.schedulerTime) - Date.now()) / 9e5) * 9e5;
+  return t => { const v = asUtc(t) - off; return Number.isFinite(v) ? v : null; };
+}
+
+// ---------- current song (the track, not the show)
+// Only two sources name the song: Radiocult (Worldwide FM, Subtle) and Airtime (Kiosk, dublab, Cashmere, Do!! You!!!).
+// NTS and The Lot only publish shows; LYL, Echobox, RRFM and Operator publish nothing.
+// Value = the shortest refresh interval for that source (Airtime answers with Cache-Control: max-age=30).
+const TRACK_SOURCES = { radiocult: 15000, airtime: 30000 };
+const hasTracks = s => !!(s?.meta && TRACK_SOURCES[s.meta[0]]);
+const GRACE = 10000; // how long past its expected end a song may still be shown
+const spotifyUrl = t => "https://open.spotify.com/search/" + encodeURIComponent(`${t.artist} ${t.title}`);
+
+// Radiocult: metadata = the song the playout system started, with its start time and duration.
+// During a live set it can still describe the last automated song, so anything that should have ended is dropped.
+function radiocultTrack(live) {
+  const m = live?.result?.metadata; if (!m) return null;
+  const artist = decode(m.artist), title = decode(m.title).replace(AUDIO_EXT, "");
+  const start = Date.parse(m.playoutStartIsoTimestamp), dur = Number(m.duration) * 1000;
+  if (!artist || !title || !Number.isFinite(start) || !(dur > 0)) return null;
+  const end = start + dur;
+  if (Date.now() > end + GRACE) return null;
+  return { artist, title, end, art: m.artwork?.["128x128"] || m.artwork?.["256x256"] || null };
+}
+
+// Airtime: tracks.current is usually a whole show recording, a jingle or a bare file name, so only
+// a short item (up to 20 minutes) with a real artist counts as a song.
+function airtimeTrack(d, s) {
+  const c = d?.tracks?.current, md = c?.metadata; if (!md || (c.type && c.type !== "track")) return null;
+  const artist = decode(md.artist_name), title = decode(md.track_title).replace(AUDIO_EXT, "");
+  if (!artist || !title || artist.toLowerCase() === s.name.toLowerCase() || /^[\w-]+$/.test(title) && title.includes("_")) return null;
+  const [h, m, sec] = String(md.length || "").split(":").map(Number);
+  const len = ((h * 60 + m) * 60 + sec) * 1000;
+  if (!(len > 0) || len > 20 * 60000) return null;
+  const end = airtimeClock(d)(c.ends);
+  if (end && Date.now() > end + GRACE) return null;
+  return { artist, title, end, art: null };
+}
+
+// Polls only the selected station: right after the current song should end (never faster than the
+// source allows), every 60 s when the end isn't known, backing off on errors. Stops while the page is
+// hidden and nothing is playing.
+let trackTimer = null, trackGen = 0, trackFails = 0, trackIdle = true; // idle = no lookup running or scheduled
+async function refreshTrack() {
+  clearTimeout(trackTimer); trackIdle = false;
+  const gen = ++trackGen;
+  const s = state.current && byId[state.current];
+  if (!hasTracks(s)) { trackIdle = true; if (state.track) { state.track = null; render(); updateSession(); } return; }
+  if (state.track?.id !== s.id) { state.track = { id: s.id, status: "loading" }; render(); updateSession(); }
+  const [kind, key] = s.meta;
+  let t = null, ok = true;
+  try {
+    t = kind === "radiocult"
+      ? radiocultTrack(await getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`))
+      : airtimeTrack(await getJSON(`https://${key}.airtime.pro/api/live-info-v2`), s);
+  } catch (e) { ok = false; console.warn("track", s.id, e); }
+  if (gen !== trackGen) return; // the station changed while this was loading
+  trackFails = ok ? 0 : trackFails + 1;
+  state.track = t ? { id: s.id, status: "ok", ...t } : { id: s.id, status: ok ? "none" : "error" };
+  render(); updateSession();
+  if (document.hidden && !wantPlay) { trackIdle = true; return; } // visibilitychange starts it again
+  const min = TRACK_SOURCES[kind];
+  const delay = !ok ? Math.min(60000 * 2 ** (trackFails - 1), 300000)
+    : t?.end ? Math.min(t.end - Date.now() + 3000, 120000)
+    : 60000;
+  trackTimer = setTimeout(refreshTrack, Math.max(delay, min));
+}
+
+// The song to show right now, or null (also null once it has run past its end while a refresh is pending).
+function currentTrack() {
+  const t = state.track;
+  return t && t.id === state.current && t.status === "ok" && !(t.end && Date.now() > t.end + GRACE) ? t : null;
+}
 
 // Shows carry: title, detail, image, end (ms, when known) and next {title, start ms} for the "Up next" line.
 let ntsOnce = null; // NTS 1 and NTS 2 share one request per refresh
@@ -280,13 +375,10 @@ async function fetchShow(s) {
     if (kind === "airtime") {
       const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2`);
       const show = d.shows?.current; const md = d.tracks?.current?.metadata;
-      const track = md ? [md.artist_name, md.track_title].filter(Boolean).join(" – ").replace(/\.(mp3|m4a|aac|wav|flac|ogg)$/i, "") : null;
+      // A recognised song shows in the Now playing card instead, so it isn't repeated here.
+      const track = md && !airtimeTrack(d, s) ? [md.artist_name, md.track_title].filter(Boolean).join(" – ").replace(AUDIO_EXT, "") : null;
       const img = show?.image_path && show.image_path.startsWith("http") ? show.image_path : null;
-      // Airtime times are in each station's own clock (Kiosk: Brussels, Do!! You!!!: UTC), so measure the offset
-      // from schedulerTime ("now" on that clock), rounded to 15 minutes.
-      const asUtc = t => Date.parse(String(t).replace(" ", "T") + "Z");
-      const off = Math.round((asUtc(d.station?.schedulerTime) - Date.now()) / 9e5) * 9e5;
-      const at = t => { const v = asUtc(t) - off; return Number.isFinite(v) ? v : null; };
+      const at = airtimeClock(d);
       const n = d.shows?.next?.[0];
       return show ? { title: decode(show.name), detail: track || null, image: img, end: at(show.ends),
         next: n ? { title: decode(n.name), start: at(n.starts) } : null } : null;
@@ -383,7 +475,9 @@ function play(id, { watch = false, retry = false } = {}) {
   clearRetry();
   if (!retry) { retries = 0; state.reconnecting = false; resumeOnReturn = false; }
   stopAll();
+  const changed = id !== state.current;
   state.current = id; state.watching = watch && !!s.video; state.status = "loading"; wantPlay = true;
+  if (changed || trackIdle) refreshTrack(); // new station: drop the old song at once and look up the new one
   store.set("last", id);
   const el = media();
   attach(el, state.watching ? s.video : s.stream, s.hls);
@@ -483,10 +577,10 @@ window.addEventListener("online", () => { if (wantPlay && state.status !== "play
 // ---------- lock screen / control centre
 function updateSession() {
   if (!("mediaSession" in navigator) || !state.current) return;
-  const s = byId[state.current], show = state.shows[s.id];
+  const s = byId[state.current], show = state.shows[s.id], track = state.status === "error" ? null : currentTrack();
   navigator.mediaSession.metadata = new MediaMetadata({
-    title: state.status === "error" ? "Stream unavailable" : (show?.title || `Live from ${s.city}`),
-    artist: s.name, album: "Radio",
+    title: state.status === "error" ? "Stream unavailable" : track ? track.title : (show?.title || `Live from ${s.city}`),
+    artist: track ? `${track.artist} · ${s.name}` : s.name, album: track && show?.title ? show.title : "Radio",
     artwork: [{ src: show?.image ? show.image : absUrl(bigLogoUrl(s)), sizes: show?.image ? "320x320" : "1024x1024", type: show?.image ? "image/jpeg" : "image/png" }],
   });
   navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
@@ -541,6 +635,7 @@ function render() {
   const nl = s && !offAir ? nextLine(show) : "";
   const nextEl = document.getElementById("sheetNext");
   nextEl.innerHTML = nl ? `<b>Up next</b>${escapeHTML(nl)}` : "";
+  renderTrack(s, offAir);
   const live = document.getElementById("sheetLive");
   live.textContent = offAir ? "OFF AIR" : "LIVE"; live.style.background = offAir ? "var(--button)" : ""; live.style.color = offAir ? "var(--dim)" : "";
   const fav = s && state.favs.has(s.id);
@@ -559,6 +654,32 @@ function render() {
   const wb = document.getElementById("watchBtn"); if (wb) wb.onclick = () => play(state.current, { watch: !state.watching });
   // mood colour from the artwork's average
   moodFrom(art);
+}
+
+// Now playing card in the full player. Only rewritten when its content changes, so a focused
+// Spotify link keeps focus through the frequent re-renders.
+let npHTML = null;
+function renderTrack(s, offAir) {
+  const t = currentTrack();
+  let html = "";
+  if (!s || offAir || state.status === "error") html = "";
+  else if (t) {
+    const q = escapeHTML;
+    html = `<div class="np-card">
+      ${t.art ? `<img class="np-art" src="${q(t.art)}" alt="" width="44" height="44">` : ""}
+      <div class="np-text" role="status"><span class="eyebrow">Track</span>
+        <div class="np-song">${q(t.title)}</div><div class="np-artist">${q(t.artist)}</div></div>
+      <a class="pill" href="${q(spotifyUrl(t))}" target="_blank" rel="noopener noreferrer"
+        aria-label="Search Spotify for ${q(t.title)} by ${q(t.artist)} (opens in a new tab)">${svg("open", "none")}Open in Spotify</a>
+    </div>`;
+  } else {
+    const st = !hasTracks(s) ? `${s.name} doesn't share track names`
+      : state.track?.status === "error" ? "Track info unavailable right now"
+      : state.track?.status === "none" ? "No track info for what's on now"
+      : "Looking up the track…";
+    html = `<div class="np-status" role="status">${escapeHTML(st)}</div>`;
+  }
+  if (html !== npHTML) { document.getElementById("np").innerHTML = html; npHTML = html; }
 }
 
 let moodSrc = null;
@@ -637,6 +758,7 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
   refreshShows();
+  if (state.current) refreshTrack();
   if (resumeOnReturn && !wantPlay && state.current) play(state.current);
   else if (videoOnReturn && wantPlay && state.current && sheet.classList.contains("open")) play(state.current, { watch: true });
   resumeOnReturn = videoOnReturn = false;
