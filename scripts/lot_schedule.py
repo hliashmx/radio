@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes lot-schedule.json: The Lot Radio's shows (title, genres, start, end) from the schedule embedded in
+"""Writes lot-schedule.json: The Lot Radio's shows (title, genres, profile links, start, end) from the schedule embedded in
 thelotradio.com. Their site doesn't allow other sites to read it, so a GitHub Action runs this every hour and
 publishes the file next to the web app."""
 import datetime
@@ -29,6 +29,30 @@ def genres(description):
     return tags[:4]
 
 
+# Profile links in the description: Instagram, SoundCloud, Mixcloud, Bandcamp. Empty template links
+# ("instagram.com/" with no name) and event pages are skipped.
+PROFILE = re.compile(r"https?://(?:www\.|m\.)?(instagram\.com|soundcloud\.com|mixcloud\.com)/([A-Za-z0-9._-]{2,40})/?"
+                     r"|https?://([a-z0-9-]{2,40})\.bandcamp\.com")
+NOT_PROFILES = {"p", "reel", "reels", "explore", "stories", "tv", "discover", "search", "events"}
+LABEL = {"instagram.com": "Instagram", "soundcloud.com": "SoundCloud", "mixcloud.com": "Mixcloud"}
+
+
+def links(description):
+    found, seen = [], set()
+    for m in PROFILE.finditer(unescape(description)):
+        site, handle, bandcamp = m.groups()
+        if bandcamp:
+            url, label = f"https://{bandcamp}.bandcamp.com", f"Bandcamp · {bandcamp}"
+        else:
+            handle = handle.rstrip(".")
+            if handle.lower() in NOT_PROFILES:
+                continue
+            url, label = f"https://www.{site}/{handle}", f"{LABEL[site]} · {handle}"
+        if url.lower() not in seen:
+            seen.add(url.lower()); found.append({"label": label, "url": url})
+    return found[:4]
+
+
 def main(out, saved=None):
     if saved:  # a saved copy of the page (for testing)
         raw = open(saved, encoding="utf-8", errors="replace").read()
@@ -48,7 +72,7 @@ def main(out, saved=None):
         if e < now - datetime.timedelta(hours=1) or s > now + datetime.timedelta(hours=36) or (start, title) in seen:
             continue
         seen.add((start, title))
-        shows.append({"title": unescape(title).strip(), "genres": genres(desc),
+        shows.append({"title": unescape(title).strip(), "genres": genres(desc), "links": links(desc),
                       "start": s.astimezone(datetime.timezone.utc).isoformat(),
                       "end": e.astimezone(datetime.timezone.utc).isoformat()})
     shows.sort(key=lambda x: x["start"])

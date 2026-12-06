@@ -135,6 +135,11 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 /* Show title as a link to the station's show page (NTS) */
 .show-link { color: inherit; text-decoration: none; }
 .show-link svg { width: .62em; height: .62em; margin-left: .25em; vertical-align: .04em; opacity: .65; }
+/* Show's own profile links (The Lot: the DJ's Instagram / SoundCloud) */
+.show-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.show-links:empty { display: none; }
+.show-links a { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; padding: 0 12px; border-radius: 16px; background: var(--button); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.show-links svg { width: 14px; height: 14px; flex: none; opacity: .7; }
 @media (hover: hover) { .show-link:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
 .sheet-info .next { font-size: 14px; color: var(--dim2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-info .next b { color: var(--dim); font-weight: 600; letter-spacing: .6px; text-transform: uppercase; font-size: 11px; margin-right: 6px; }
@@ -204,6 +209,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
     <div class="eyebrow" id="sheetMeta"></div>
     <div class="title" id="sheetTitle"></div>
     <div class="detail" id="sheetDetail"></div>
+    <div class="show-links" id="sheetLinks"></div>
     <div class="next" id="sheetNext"></div>
     <div class="np" id="np"></div>
   </div>
@@ -410,7 +416,8 @@ async function fetchShow(s) {
       const on = list.find(x => x.s <= now && now < x.e);
       const nx = list.find(x => x.s >= (on ? on.e : now));
       const next = nx ? { title: nx.title, start: nx.s } : null;
-      return on ? { title: on.title, detail: on.genres?.length ? on.genres.join(" · ") : null, end: on.e, next }
+      return on ? { title: on.title, detail: on.genres?.length ? on.genres.join(" · ") : null, end: on.e, next,
+          links: (on.links || []).filter(l => /^https:\/\//.test(l.url)) }
         : next ? { title: null, next } : null;
     }
     if (kind === "radiocult") {
@@ -679,6 +686,9 @@ function render() {
     ? `<a class="show-link" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(`${title}: show page on ${new URL(link).hostname.replace(/^www\./, "")} (opens in a new tab)`)}">${escapeHTML(title)}${svg("open", "none")}</a>`
     : escapeHTML(title);
   const st = document.getElementById("sheetTitle"); if (st.dataset.html !== titleHTML) { st.innerHTML = titleHTML; st.dataset.html = titleHTML; }
+  const links = s && show?.title && state.status !== "error" ? (show.links || []).slice(0, 3) : [];
+  const linksHTML = links.map(l => `<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(l.label)} (opens in a new tab)">${svg("open", "none")}${escapeHTML(l.label)}</a>`).join("");
+  const sl = document.getElementById("sheetLinks"); if (sl.dataset.html !== linksHTML) { sl.innerHTML = linksHTML; sl.dataset.html = linksHTML; }
   document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
   const nl = s && !offAir ? nextLine(show) : "";
   const nextEl = document.getElementById("sheetNext");
