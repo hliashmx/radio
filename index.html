@@ -14,7 +14,9 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- loaded without blocking the first paint; the system font stands in until Inter arrives -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Radio for phones and tablets: the TV app's home (dark, orange accent, logo grid) reflowed for touch.
    Grid of stations on top, a player bar pinned to the bottom, a full-screen player sheet. */
@@ -117,12 +119,15 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
   background: linear-gradient(180deg, var(--mood, #26201c) 0%, var(--bg) 70%);
 }
 .sheet.open { transform: none; }
-.sheet-top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.sheet-top { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; position: relative; z-index: 1; }
 .close { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #00000033; }
 .close svg { width: 24px; height: 24px; }
-.stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 18px 0; }
-.big-art { width: min(100%, 420px, 46vh); aspect-ratio: 1; border-radius: 12.5%; /* logos have ~12.2% transparent corners */ object-fit: cover; box-shadow: 0 18px 50px #0007; background: var(--button); }
-video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px); object-fit: contain; background: #000; }
+/* The stage takes whatever height the info and controls leave, and the artwork fits inside it (container units),
+   so it never spills over the LIVE badge or the text however tall the info gets. */
+.stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 14px 0; container-type: size; }
+.big-art { width: min(100%, 420px, 46vh); width: min(100cqw, 100cqh, 420px); aspect-ratio: 1; border-radius: 13%; /* logos have ~12.2% transparent corners */ object-fit: cover; box-shadow: 0 18px 50px #0007; }
+video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px); width: min(100cqw, 900px, calc(100cqh * 16 / 9)); object-fit: contain; background: #000; }
+.sheet-info, .sheet-ctl, .sheet-extra { flex: none; }
 .sheet-info { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 .sheet-info .title { font-size: clamp(24px, 6vw, 34px); white-space: normal; line-height: 1.15; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -272,11 +277,18 @@ let hls = null;
 
 const ordered = () => [...STATIONS.filter(s => state.favs.has(s.id)), ...STATIONS.filter(s => !state.favs.has(s.id))];
 const logoUrl = s => `logos/${s.logo}.png?v=2`;          // 360px: grid and player bar
-const bigLogoUrl = s => `logos/big/${s.logo}.png?v=2`;   // 1024px: full player and lock screen
+const bigLogoUrl = s => `logos/big/${s.logo}.png?v=2`;   // 1024px: full player
+const artUrl = s => `logos/art/${s.logo}.jpg?v=1`;       // 1024px, square and opaque: lock screen (iOS paints transparent corners white)
 const absUrl = u => new URL(u, location.href).href;
 
 // ---------- now-playing info
-async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
+// Every request gives up after a few seconds, so one slow station never holds up the rest.
+function timeout(ms) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return { signal: c.signal, done: () => clearTimeout(t) }; }
+async function getJSON(url, ms = 8000) {
+  const to = timeout(ms);
+  try { const r = await fetch(url, { cache: "no-store", signal: to.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { to.done(); }
+}
 const decode = s => { const t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value.trim(); };
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg)$/i;
 
@@ -306,7 +318,7 @@ function radiocultTrack(live) {
   if (!artist || !title || !Number.isFinite(start) || !(dur > 0)) return null;
   const end = start + dur;
   if (Date.now() > end + GRACE) return null;
-  return { artist, title, end, art: m.artwork?.["128x128"] || m.artwork?.["256x256"] || null };
+  return { artist, title, end, art: m.artwork?.["128x128"] || m.artwork?.["256x256"] || null, artBig: m.artwork?.["512x512"] || null };
 }
 
 // Airtime: tracks.current is usually a whole show recording, a jingle or a bare file name, so only
@@ -439,9 +451,12 @@ function nextLine(show) {
 async function probe(s) {
   if (!s.probe) return;
   try {
-    const r = await fetch(s.stream, { method: "GET", headers: { Range: "bytes=0-1" }, cache: "no-store" });
-    state.offline[s.id] = [403, 404, 410].includes(r.status);
-    try { r.body?.cancel(); } catch {}
+    const to = timeout(8000);
+    try {
+      const r = await fetch(s.stream, { method: "GET", headers: { Range: "bytes=0-1" }, cache: "no-store", signal: to.signal });
+      state.offline[s.id] = [403, 404, 410].includes(r.status);
+      try { r.body?.cancel(); } catch {}
+    } finally { to.done(); }
   } catch { /* unknown: leave as is */ }
 }
 async function probeAll() { await Promise.all(STATIONS.map(probe)); render(); }
@@ -581,7 +596,9 @@ function updateSession() {
   navigator.mediaSession.metadata = new MediaMetadata({
     title: state.status === "error" ? "Stream unavailable" : track ? track.title : (show?.title || `Live from ${s.city}`),
     artist: track ? `${track.artist} · ${s.name}` : s.name, album: track && show?.title ? show.title : "Radio",
-    artwork: [{ src: show?.image ? show.image : absUrl(bigLogoUrl(s)), sizes: show?.image ? "320x320" : "1024x1024", type: show?.image ? "image/jpeg" : "image/png" }],
+    artwork: [track?.artBig ? { src: track.artBig, sizes: "512x512", type: "image/jpeg" }
+      : show?.image ? { src: show.image, sizes: "320x320", type: "image/jpeg" }
+      : { src: absUrl(artUrl(s)), sizes: "1024x1024", type: "image/jpeg" }],
   });
   navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
 }
@@ -616,8 +633,27 @@ function playIcon() {
     : svg("play", "var(--bg)");
 }
 
+// Rebuilds the grid only when the order changes (favorites); otherwise swaps just the tiles whose markup changed,
+// so logos aren't reloaded and nothing flickers on every status or title update.
+let gridOrder = "", tileCache = {};
+function renderGrid() {
+  const list = ordered(), order = list.map(s => s.id).join();
+  if (order !== gridOrder) { grid.innerHTML = list.map(s => (tileCache[s.id] = tileHTML(s))).join(""); gridOrder = order; return; }
+  for (const s of list) {
+    const h = tileHTML(s);
+    if (h !== tileCache[s.id]) { tileCache[s.id] = h; grid.querySelector(`[data-id="${s.id}"]`).outerHTML = h; }
+  }
+}
+
+// Swaps an image only once the new one is decoded: no blank frame between station logos.
+function setImg(img, src) {
+  if (img.dataset.want === src) return; img.dataset.want = src;
+  const pre = new Image(); pre.src = src;
+  (pre.decode ? pre.decode() : Promise.resolve()).catch(() => {}).then(() => { if (img.dataset.want === src) img.src = src; });
+}
+
 function render() {
-  grid.innerHTML = ordered().map(tileHTML).join("");
+  renderGrid();
   const s = state.current && byId[state.current], show = s && state.shows[s.id];
   const lead = state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
   const meta = !s ? lead : state.status === "error" ? `${lead} · ${s.name}` : `${lead} · ${s.name} · ${s.city}`;
@@ -626,7 +662,7 @@ function render() {
   const art = s ? (show?.image || logoUrl(s)) : "icons/icon-192.png";
   document.getElementById("barMeta").textContent = meta;
   document.getElementById("barTitle").textContent = title;
-  const barArt = document.getElementById("barArt"); if (barArt.getAttribute("src") !== art) barArt.src = art;
+  setImg(document.getElementById("barArt"), art);
   for (const id of ["barPlay", "playBtn"]) { const b = document.getElementById(id); b.innerHTML = playIcon(); b.setAttribute("aria-label", { playing: "Pause", loading: "Pause", error: "Retry" }[state.status] || "Play"); }
   // sheet
   document.getElementById("sheetMeta").textContent = meta;
@@ -646,7 +682,7 @@ function render() {
     if (video.hidden || video.parentElement !== stage) { stage.appendChild(video); video.hidden = false; video.className = "big-art"; bigArt.hidden = true; }
   } else {
     const big = s ? (show?.image || bigLogoUrl(s)) : art;
-    video.hidden = true; bigArt.hidden = false; if (bigArt.getAttribute("src") !== big) bigArt.src = big;
+    video.hidden = true; bigArt.hidden = false; setImg(bigArt, big);
   }
   const extra = document.getElementById("sheetExtra");
   extra.innerHTML = s && s.video && state.status !== "error"
@@ -749,15 +785,16 @@ function tick() { document.getElementById("clock").textContent = new Date().toLo
 // ---------- start
 tick(); setInterval(tick, 10000);
 render();
-refreshShows(); setInterval(refreshShows, 120000);
-probeAll(); setInterval(probeAll, 300000);
+// Background tabs only keep polling while something is playing (for the lock screen); visibilitychange catches up.
+refreshShows(); setInterval(() => { if (!document.hidden || wantPlay) refreshShows(); }, 120000);
+probeAll(); setInterval(() => { if (!document.hidden) probeAll(); }, 300000);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     // iOS stops video when the app leaves the screen; keep The Lot going as audio, and bring the video back later.
     if (state.watching && wantPlay) { videoOnReturn = true; play(state.current); }
     return;
   }
-  refreshShows();
+  refreshShows(); probeAll();
   if (state.current) refreshTrack();
   if (resumeOnReturn && !wantPlay && state.current) play(state.current);
   else if (videoOnReturn && wantPlay && state.current && sheet.classList.contains("open")) play(state.current, { watch: true });
@@ -765,6 +802,8 @@ document.addEventListener("visibilitychange", () => {
 });
 // Tell iOS (Safari 16.4+) this is music playback, so it carries on in the background and with the silent switch on.
 try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+// App shell cache: instant start from the home screen and a working page on a bad connection.
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 </script>
 <!-- hls.js only for browsers without built-in HLS (Safari on iPhone/iPad/Mac plays it natively) -->
 <script>
