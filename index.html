@@ -114,7 +114,7 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .sheet {
   position: fixed; inset: 0; z-index: 30; background: var(--bg);
   display: flex; flex-direction: column;
-  padding: calc(var(--safe-t) + 12px) max(22px, var(--safe-r)) calc(var(--safe-b) + 24px) max(22px, var(--safe-l));
+  padding: calc(var(--safe-t) + 12px) max(22px, var(--safe-r)) calc(var(--safe-b) + 14px) max(22px, var(--safe-l));
   transform: translateY(100%); transition: transform .28s cubic-bezier(.2,.8,.2,1);
   background: linear-gradient(180deg, var(--mood, #26201c) 0%, var(--bg) 70%);
 }
@@ -124,10 +124,10 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .close svg { width: 24px; height: 24px; }
 /* The stage takes whatever height the info and controls leave, and the artwork fits inside it (container units),
    so it never spills over the LIVE badge or the text however tall the info gets. */
-.stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 14px 0; container-type: size; }
+.stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 26px 0 20px; container-type: size; }
 .big-art { width: min(100%, 420px, 46vh); width: min(100cqw, 100cqh, 420px); aspect-ratio: 1; border-radius: 13%; /* logos have ~12.2% transparent corners */ object-fit: cover; box-shadow: 0 18px 50px #0007; }
 video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px); width: min(100cqw, 900px, calc(100cqh * 16 / 9)); object-fit: contain; background: #000; }
-.sheet-info, .sheet-ctl, .sheet-extra { flex: none; }
+.sheet-info, .sheet-ctl { flex: none; }
 .sheet-info { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
 .sheet-info .title { font-size: clamp(24px, 6vw, 34px); white-space: normal; line-height: 1.15; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -141,7 +141,6 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 .sheet-ctl .round.play svg { width: 34px; height: 34px; }
 .pill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: var(--button); font-weight: 600; font-size: 15px; }
 .pill svg { width: 20px; height: 20px; }
-.sheet-extra { display: flex; justify-content: center; margin-top: 18px; min-height: 44px; }
 
 /* Now playing: the song (not the show), where the station says what it is */
 .np { margin-top: 12px; min-height: 22px; }
@@ -209,9 +208,8 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
     <button class="round" id="prevBtn" aria-label="Previous station"></button>
     <button class="round play" id="playBtn" aria-label="Play"></button>
     <button class="round" id="nextBtn" aria-label="Next station"></button>
-    <span style="width:56px"></span>
+    <button class="round" id="videoBtn" aria-label="Watch video" aria-pressed="false" style="visibility:hidden"></button>
   </div>
-  <div class="sheet-extra" id="sheetExtra"></div>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
@@ -684,10 +682,12 @@ function render() {
     const big = s ? (show?.image || bigLogoUrl(s)) : art;
     video.hidden = true; bigArt.hidden = false; setImg(bigArt, big);
   }
-  const extra = document.getElementById("sheetExtra");
-  extra.innerHTML = s && s.video && state.status !== "error"
-    ? `<button class="pill" id="watchBtn">${svg("video", "var(--ink)")}${state.watching ? "Back to audio only" : "Watch video"}</button>` : "";
-  const wb = document.getElementById("watchBtn"); if (wb) wb.onclick = () => play(state.current, { watch: !state.watching });
+  // The Lot's video toggle sits in the controls row opposite the heart; invisible (not removed) elsewhere, so nothing shifts.
+  const vb = document.getElementById("videoBtn"), hasVideo = !!(s && s.video && state.status !== "error");
+  vb.style.visibility = hasVideo ? "visible" : "hidden";
+  vb.setAttribute("aria-label", state.watching ? "Back to audio only" : "Watch video");
+  vb.setAttribute("aria-pressed", state.watching ? "true" : "false");
+  vb.innerHTML = svg("video", state.watching ? "var(--accent)" : "var(--ink)");
   // mood colour from the artwork's average
   moodFrom(art);
 }
@@ -762,6 +762,7 @@ document.getElementById("barPlay").onclick = document.getElementById("playBtn").
 document.getElementById("barPrev").onclick = document.getElementById("prevBtn").onclick = () => step(-1);
 document.getElementById("barNext").onclick = document.getElementById("nextBtn").onclick = () => step(1);
 document.getElementById("favBtn").onclick = () => state.current && toggleFav(state.current);
+document.getElementById("videoBtn").onclick = () => state.current && byId[state.current].video && play(state.current, { watch: !state.watching });
 for (const [id, name] of [["barPrev", "prev"], ["barNext", "next"], ["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
 document.getElementById("sheetClose").innerHTML = svg("down", "none");
 document.addEventListener("keydown", e => {
