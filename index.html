@@ -273,7 +273,9 @@ const video = document.getElementById("video");
 const nativeHls = audio.canPlayType("application/vnd.apple.mpegurl") !== "";
 let hls = null;
 
-const ordered = () => [...STATIONS.filter(s => state.favs.has(s.id)), ...STATIONS.filter(s => !state.favs.has(s.id))];
+// Display order: favorites, then the rest, with stations known to be off air moved to the end (each group keeps its order).
+const rank = s => (state.offline[s.id] ? 2 : 0) + (state.favs.has(s.id) ? 0 : 1);
+const ordered = () => STATIONS.map((s, i) => [rank(s), i, s]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 const logoUrl = s => `logos/${s.logo}.png?v=2`;          // 360px: grid and player bar
 const bigLogoUrl = s => `logos/big/${s.logo}.png?v=2`;   // 1024px: full player
 const artUrl = s => `logos/art/${s.logo}.jpg?v=1`;       // 1024px, square and opaque: lock screen (iOS paints transparent corners white)
