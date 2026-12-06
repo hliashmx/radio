@@ -132,6 +132,10 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 .sheet-info .title { font-size: clamp(24px, 6vw, 34px); white-space: normal; line-height: 1.15; text-wrap: balance;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .sheet-info .detail { font-size: 15px; color: var(--dim); }
+/* Show title as a link to the station's show page (NTS) */
+.show-link { color: inherit; text-decoration: none; }
+.show-link svg { width: .62em; height: .62em; margin-left: .25em; vertical-align: .04em; opacity: .65; }
+@media (hover: hover) { .show-link:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
 .sheet-info .next { font-size: 14px; color: var(--dim2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-info .next b { color: var(--dim); font-weight: 600; letter-spacing: .6px; text-transform: uppercase; font-size: 11px; margin-right: 6px; }
 .sheet-ctl { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 22px; }
@@ -382,7 +386,10 @@ async function fetchShow(s) {
       const det = r.now?.embeds?.details || {};
       const loc = det.location_long && det.location_long !== s.city ? det.location_long : null;
       const next = r.next?.broadcast_title ? { title: decode(r.next.broadcast_title), start: Date.parse(r.next.start_timestamp) } : null;
-      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null, end: Date.parse(r.now.end_timestamp) || null, next };
+      // Show page on nts.live; the catch-all "guests" show links to this broadcast's episode page instead.
+      const show = det.show_alias, ep = det.episode_alias;
+      const link = show && show !== "guests" ? `https://www.nts.live/shows/${show}` : show && ep ? `https://www.nts.live/shows/${show}/episodes/${ep}` : null;
+      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null, end: Date.parse(r.now.end_timestamp) || null, next, link };
     }
     if (kind === "airtime") {
       const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2`);
@@ -666,7 +673,12 @@ function render() {
   for (const id of ["barPlay", "playBtn"]) { const b = document.getElementById(id); b.innerHTML = playIcon(); b.setAttribute("aria-label", { playing: "Pause", loading: "Pause", error: "Retry" }[state.status] || "Play"); }
   // sheet
   document.getElementById("sheetMeta").textContent = meta;
-  document.getElementById("sheetTitle").textContent = title;
+  // Title links to the show page where the station has one; rewritten only on change so a focused link keeps focus.
+  const link = s && show?.title && show.link && state.status !== "error" ? show.link : null;
+  const titleHTML = link
+    ? `<a class="show-link" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(`${title}: show page on ${new URL(link).hostname.replace(/^www\./, "")} (opens in a new tab)`)}">${escapeHTML(title)}${svg("open", "none")}</a>`
+    : escapeHTML(title);
+  const st = document.getElementById("sheetTitle"); if (st.dataset.html !== titleHTML) { st.innerHTML = titleHTML; st.dataset.html = titleHTML; }
   document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
   const nl = s && !offAir ? nextLine(show) : "";
   const nextEl = document.getElementById("sheetNext");
