@@ -60,24 +60,31 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 
 /* Grid */
 .hint { margin: 14px 0 0; font-size: 13px; color: var(--dim2); }
+.hint[hidden] { display: none; }
+.grid.no-hint { margin-top: 22px; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; margin-top: 18px; }
 @media (min-width: 600px) { .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px 20px; } }
 @media (min-width: 980px) { .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 32px 24px; } }
 
 .tile { display: flex; flex-direction: column; gap: 8px; min-width: 0; text-align: left; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .face { position: relative; aspect-ratio: 1; width: 100%; border-radius: var(--tile-r); overflow: visible; transition: transform .12s ease; }
-.face img { width: 100%; height: 100%; display: block; border-radius: var(--tile-r); object-fit: cover; }
-.tile.offline .face img { opacity: .4; }
+.face { background: var(--tint, var(--button)); border-radius: var(--tile-r); }
+.face::before { content: attr(data-ph); position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; text-align: center;
+  font-size: 15px; font-weight: 700; line-height: 1.1; color: var(--tint-ink, var(--ink)); opacity: .55; }
+.face img { position: relative; width: 100%; height: 100%; display: block; border-radius: var(--tile-r); object-fit: cover; }
+.tile.offline .face { opacity: .4; }
 .tile:active .face { transform: scale(.96); }
 .tile.current .face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+.tile.current .name { color: var(--accent); }
 .name { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.show { font-size: 12px; font-weight: 500; color: var(--dim2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -6px; min-height: 15px; }
+.show { font-size: 12px; font-weight: 500; line-height: 15px; color: var(--dim2); overflow: hidden; margin-top: -6px; min-height: 15px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 
 .badge { position: absolute; top: 7px; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; }
 .badge.fav { left: 7px; background: var(--bg); }
 .badge.state { right: 7px; background: var(--accent); }
 .badge.warn { right: 7px; background: var(--warn); color: var(--bg); font-weight: 700; font-size: 15px; }
-.badge.video { left: 7px; top: auto; bottom: 7px; background: var(--bg); }
+.badge.video { left: auto; right: 7px; top: auto; bottom: 7px; background: #101012cc; }
 .badge svg { width: 13px; height: 13px; }
 .eq { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
 .eq i { width: 3px; height: 11px; background: var(--bg); border-radius: 1px; transform-origin: bottom; animation: eq .9s ease-in-out infinite; }
@@ -108,7 +115,6 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .round.play { width: 52px; height: 52px; background: var(--accent); }
 .round.play svg { width: 26px; height: 26px; }
 .round .spin { width: 20px; height: 20px; border-width: 4px; }
-@media (max-width: 420px) { .bar .hide-sm { display: none; } }
 
 /* Full player */
 .sheet {
@@ -116,15 +122,20 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
   display: flex; flex-direction: column;
   padding: calc(var(--safe-t) + 12px) max(22px, var(--safe-r)) calc(var(--safe-b) + 14px) max(22px, var(--safe-l));
   transform: translateY(100%); transition: transform .28s cubic-bezier(.2,.8,.2,1);
-  background: linear-gradient(180deg, var(--mood, #26201c) 0%, var(--bg) 70%);
+  background: linear-gradient(180deg, var(--mood, #26201c) 0%, color-mix(in srgb, var(--mood, #26201c) 35%, var(--bg)) 55%, var(--bg) 85%);
 }
 .sheet.open { transform: none; }
 .sheet-top { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; position: relative; z-index: 1; }
-.close { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #00000033; }
+.close, .top-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #00000033; }
+.top-btn svg { width: 22px; height: 22px; }
 .close svg { width: 24px; height: 24px; }
+.sheet-top .live { position: absolute; left: 50%; transform: translateX(-50%); }
+.top-right { display: flex; gap: 10px; }
+.top-btn[hidden] { display: none; }
+.top-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 /* The stage takes whatever height the info and controls leave, and the artwork fits inside it (container units),
    so it never spills over the LIVE badge or the text however tall the info gets. */
-.stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 26px 0 20px; container-type: size; }
+.stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 18px 0 18px; container-type: size; }
 .big-art { width: min(100%, 420px, 46vh); width: min(100cqw, 100cqh, 420px); aspect-ratio: 1; border-radius: 13%; /* logos have ~12.2% transparent corners */ object-fit: cover; box-shadow: 0 18px 50px #0007; }
 video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px); width: min(100cqw, 900px, calc(100cqh * 16 / 9)); object-fit: contain; background: #000; }
 .sheet-info, .sheet-ctl { flex: none; }
@@ -141,6 +152,10 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 .show-links a { display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; padding: 0 12px; border-radius: 16px; background: var(--button); color: var(--ink); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .show-links svg { width: 14px; height: 14px; flex: none; opacity: .7; }
 @media (hover: hover) { .show-link:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
+.prog { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--dim2); font-variant-numeric: tabular-nums; }
+.prog:empty { display: none; }
+.prog i { flex: 1; height: 4px; border-radius: 2px; background: #ffffff1f; overflow: hidden; }
+.prog b { display: block; height: 100%; background: var(--ink); border-radius: 2px; transition: width .6s linear; }
 .sheet-info .next { font-size: 14px; color: var(--dim2); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-info .next b { color: var(--dim); font-weight: 600; letter-spacing: .6px; text-transform: uppercase; font-size: 11px; margin-right: 6px; }
 .sheet-ctl { display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 22px; }
@@ -148,11 +163,16 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 .sheet-ctl .round svg { width: 26px; height: 26px; }
 .sheet-ctl .round.play { width: 76px; height: 76px; }
 .sheet-ctl .round.play svg { width: 34px; height: 34px; }
+#sleepBtn { position: relative; }
+#sleepBtn.on { background: var(--ink); color: var(--bg); }
+#sleepBtn small { position: absolute; bottom: 7px; font-size: 10px; font-weight: 700; line-height: 1; }
+#sleepBtn.on svg { transform: translateY(-5px); width: 20px; height: 20px; }
 .pill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: var(--button); font-weight: 600; font-size: 15px; }
 .pill svg { width: 20px; height: 20px; }
 
 /* Now playing: the song (not the show), where the station says what it is */
-.np { margin-top: 12px; min-height: 22px; }
+.np { margin-top: 12px; }
+.np:empty { display: none; }
 .np-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 10px 12px; border-radius: 16px; background: #ffffff10; }
 .np-art { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; background: var(--button); }
 .np-text { min-width: 0; flex: 1 1 160px; }
@@ -177,10 +197,10 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
 <body>
 <div class="wrap">
   <header>
-    <h1>Radio</h1><span class="live">LIVE</span>
+    <h1>Radio</h1>
     <span class="clock" id="clock"></span>
   </header>
-  <p class="hint">Tap to play. Press and hold a station to make it a favorite.</p>
+  <p class="hint" id="hint">Tap to play. Press and hold a station to make it a favorite.</p>
   <main class="grid" id="grid" aria-label="Stations"></main>
 </div>
 
@@ -191,9 +211,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
       <span class="meta"><span class="eyebrow" id="barMeta">Not playing</span><span class="title" id="barTitle" style="display:block">Pick a station</span></span>
     </button>
     <div class="ctl">
-      <button class="round hide-sm" id="barPrev" aria-label="Previous station"></button>
       <button class="round play" id="barPlay" aria-label="Play"></button>
-      <button class="round" id="barNext" aria-label="Next station"></button>
     </div>
   </div>
 </div>
@@ -202,12 +220,16 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
   <div class="sheet-top">
     <button class="close" id="sheetClose" aria-label="Close player"></button>
     <span class="live" id="sheetLive">LIVE</span>
-    <span style="width:44px"></span>
+    <span class="top-right">
+      <button class="top-btn" id="videoBtn" aria-label="Watch video" aria-pressed="false" hidden></button>
+      <button class="top-btn" id="airplayBtn" aria-label="Play on another device (AirPlay)" hidden></button>
+    </span>
   </div>
   <div class="stage" id="stage"><img class="big-art" id="bigArt" alt=""></div>
   <div class="sheet-info">
     <div class="eyebrow" id="sheetMeta"></div>
     <div class="title" id="sheetTitle"></div>
+    <div class="prog" id="sheetProg" aria-hidden="true"></div>
     <div class="detail" id="sheetDetail"></div>
     <div class="show-links" id="sheetLinks"></div>
     <div class="next" id="sheetNext"></div>
@@ -218,7 +240,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
     <button class="round" id="prevBtn" aria-label="Previous station"></button>
     <button class="round play" id="playBtn" aria-label="Play"></button>
     <button class="round" id="nextBtn" aria-label="Next station"></button>
-    <button class="round" id="videoBtn" aria-label="Watch video" aria-pressed="false" style="visibility:hidden"></button>
+    <button class="round" id="sleepBtn" aria-label="Sleep timer: off"></button>
   </div>
 </section>
 
@@ -244,10 +266,13 @@ const STATIONS = [
   { id: "cashmere", name: "Cashmere Radio", city: "Berlin", logo: "cashmere", stream: "https://cashmereradio.out.airtime.pro/cashmereradio_b", meta: ["airtime", "cashmereradio"] },
   { id: "doyou", name: "Do!! You!!! Radio", city: "London", logo: "doyou", stream: "https://doyouworld.out.airtime.pro/doyouworld_a", meta: ["airtime", "doyouworld"] },
   { id: "echobox", name: "Echobox Radio", city: "Amsterdam", logo: "echobox", stream: "https://play.streamnerd.nl/echobox/echobox/icecast.audio", probe: true },
-  { id: "rrfm", name: "RRFM · Radio Radio", city: "Amsterdam", logo: "rrfm", stream: "https://play.streamnerd.nl/radioradio/rrfm/playlist.m3u8", hls: true, probe: true,
+  { id: "rrfm", name: "Radio Radio", city: "Amsterdam", logo: "rrfm", stream: "https://play.streamnerd.nl/radioradio/rrfm/playlist.m3u8", hls: true, probe: true,
     offNote: "Radio Radio broadcasts during scheduled shows." },
   { id: "operator", name: "Operator Radio", city: "Rotterdam", logo: "operator", stream: "https://origin.streamnerd.nl/operator/operator/icecast.audio", probe: true },
 ];
+// Logo background colours: the tile shows this colour and the station's name until the logo has loaded.
+const TINTS = {"nts": "#08090b", "kiosk": "#000000", "dublab": "#fdfdfd", "lyl": "#ffffff", "lot": "#ffffff", "wwfm": "#ffffff", "subtle": "#000000", "cashmere": "#000000", "doyou": "#ffec01", "echobox": "#030708", "rrfm": "#e3001b", "operator": "#e9e9e9"};
+const isLight = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140; };
 const byId = Object.fromEntries(STATIONS.map(s => [s.id, s]));
 
 // ---------- icons (24-unit, same as the TV app)
@@ -260,6 +285,8 @@ const I = {
   retry: '<path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
   video: '<path d="M4 7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v2.6l3.4-2.3A1 1 0 0 1 21 8.1v7.8a1 1 0 0 1-1.6.8L16 14.4V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
   down: '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  airplay: '<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14l6 7H6z"/>',
   open: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 const svg = (name, fill = "currentColor", extra = "") => `<svg viewBox="0 0 24 24" fill="${fill}" ${extra} aria-hidden="true">${I[name]}</svg>`;
@@ -300,6 +327,20 @@ async function getJSON(url, ms = 8000) {
   const to = timeout(ms);
   try { const r = await fetch(url, { cache: "no-store", signal: to.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
   finally { to.done(); }
+}
+// NTS and others send some titles in capitals ("THE BREAKFAST SHOW W/ FLO"); shown in title case instead.
+const KEEP_CAPS = new Set(["NTS", "DJ", "DJS", "FM", "UK", "US", "USA", "LA", "NYC", "B2B", "MC", "TV", "EP", "LP", "II", "III", "IV", "R&B", "BBC", "AI"]);
+const SMALL = new Set(["a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "w/", "with", "x", "vs", "vs."]);
+function tidy(t) {
+  if (!t || /[a-z]/.test(t) || (t.match(/[A-Z]/g) || []).length < 4) return t;
+  return t.split(/(\s+)/).map((w, i) => {
+    if (/^\s+$/.test(w)) return w;
+    const core = w.replace(/^[^\w&]+|[^\w&/.]+$/g, "");
+    if (KEEP_CAPS.has(core) || /\d/.test(w) && w.length <= 4) return w;
+    const lw = w.toLowerCase();
+    if (i > 0 && SMALL.has(lw)) return lw;
+    return lw.replace(/(^|[\s(\-"'/])([a-zà-ÿ])/g, (_, a, b) => a + b.toUpperCase());
+  }).join("");
 }
 const decode = s => { const t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value.trim(); };
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg)$/i;
@@ -397,7 +438,7 @@ async function fetchShow(s) {
       // Show page on nts.live; the catch-all "guests" show links to this broadcast's episode page instead.
       const show = det.show_alias, ep = det.episode_alias;
       const link = show && show !== "guests" ? `https://www.nts.live/shows/${show}` : show && ep ? `https://www.nts.live/shows/${show}/episodes/${ep}` : null;
-      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null, end: Date.parse(r.now.end_timestamp) || null, next, link };
+      return { title: decode(r.now.broadcast_title), detail: loc, image: det.media?.picture_large || null, start: Date.parse(r.now.start_timestamp) || null, end: Date.parse(r.now.end_timestamp) || null, next, link };
     }
     if (kind === "airtime") {
       const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2`);
@@ -407,7 +448,7 @@ async function fetchShow(s) {
       const img = show?.image_path && show.image_path.startsWith("http") ? show.image_path : null;
       const at = airtimeClock(d);
       const n = d.shows?.next?.[0];
-      return show ? { title: decode(show.name), detail: track || null, image: img, end: at(show.ends),
+      return show ? { title: decode(show.name), detail: track || null, image: img, start: at(show.starts), end: at(show.ends),
         next: n ? { title: decode(n.name), start: at(n.starts) } : null } : null;
     }
     if (kind === "lot") {
@@ -418,7 +459,7 @@ async function fetchShow(s) {
       const on = list.find(x => x.s <= now && now < x.e);
       const nx = list.find(x => x.s >= (on ? on.e : now));
       const next = nx ? { title: nx.title, start: nx.s } : null;
-      return on ? { title: on.title, detail: on.genres?.length ? on.genres.join(" · ") : null, end: on.e, next,
+      return on ? { title: on.title, detail: on.genres?.length ? on.genres.join(" · ") : null, start: on.s, end: on.e, next,
           links: (on.links || []).filter(l => /^https:\/\//.test(l.url)) }
         : next ? { title: null, next } : null;
     }
@@ -434,7 +475,7 @@ async function fetchShow(s) {
       const end = onAir ? Date.parse(onAir.endDateUtc) || null : null;
       const nx = (sched?.stations?.[key] || []).find(x => Date.parse(x.start) >= (end || now));
       const next = nx ? { title: decode(nx.title), start: Date.parse(nx.start) } : null;
-      return onAir ? { title: decode(onAir.title), end, next } : next ? { title: null, next } : null;
+      return onAir ? { title: decode(onAir.title), start: Date.parse(onAir.startDateUtc) || null, end, next } : next ? { title: null, next } : null;
     }
   } catch (e) { console.warn("show", s.id, e); }
   return null;
@@ -444,7 +485,9 @@ let showTimer = null;
 async function refreshShows() {
   ntsOnce = null;
   await Promise.all(STATIONS.map(async s => {
-    const show = await fetchShow(s); if (show) state.shows[s.id] = show; else delete state.shows[s.id];
+    const show = await fetchShow(s);
+    if (show) { show.title = tidy(show.title); if (show.next) show.next.title = tidy(show.next.title); state.shows[s.id] = show; }
+    else delete state.shows[s.id];
   }));
   render(); updateSession();
   // Refresh again just after the soonest show change, so titles flip on time rather than up to 2 minutes late.
@@ -635,7 +678,7 @@ function tileHTML(s) {
   else if (cur && state.status === "error") badge = `<span class="badge warn">!</span>`;
   const sub = off ? "Offline" : (show?.title || "");
   return `<button class="tile${cur ? " current" : ""}${off ? " offline" : ""}" data-id="${s.id}" aria-label="${s.name}${state.favs.has(s.id) ? ", favorite" : ""}${off ? ", offline" : ""}">
-    <span class="face"><img src="${logoUrl(s)}" alt="" loading="lazy">
+    <span class="face" data-ph="${escapeHTML(s.name)}" style="--tint:${TINTS[s.logo] || "var(--button)"};--tint-ink:${isLight(TINTS[s.logo] || "#2a2a30") ? "#101012" : "#f2efe9"}"><img src="${logoUrl(s)}" alt="" decoding="async">
       ${state.favs.has(s.id) ? `<span class="badge fav">${svg("heart", "var(--accent)")}</span>` : ""}
       ${s.video ? `<span class="badge video">${svg("video", "var(--ink)")}</span>` : ""}${badge}</span>
     <span class="name">${s.name}</span><span class="show">${escapeHTML(sub)}</span></button>`;
@@ -670,6 +713,8 @@ function setImg(img, src) {
 
 function render() {
   renderGrid();
+  // The how-to line only until the first favorite is made.
+  const hint = document.getElementById("hint"); hint.hidden = state.favs.size > 0; grid.classList.toggle("no-hint", hint.hidden);
   const s = state.current && byId[state.current], show = s && state.shows[s.id];
   const lead = state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
   const meta = !s ? lead : state.status === "error" ? `${lead} · ${s.name}` : `${lead} · ${s.name} · ${s.city}`;
@@ -696,6 +741,8 @@ function render() {
   const nextEl = document.getElementById("sheetNext");
   nextEl.innerHTML = nl ? `<b>Up next</b>${escapeHTML(nl)}` : "";
   renderTrack(s, offAir);
+  renderProgress();
+  renderSleep();
   const live = document.getElementById("sheetLive");
   live.textContent = offAir ? "OFF AIR" : "LIVE"; live.style.background = offAir ? "var(--button)" : ""; live.style.color = offAir ? "var(--dim)" : "";
   const fav = s && state.favs.has(s.id);
@@ -708,12 +755,12 @@ function render() {
     const big = s ? (show?.image || bigLogoUrl(s)) : art;
     video.hidden = true; bigArt.hidden = false; setImg(bigArt, big);
   }
-  // The Lot's video toggle sits in the controls row opposite the heart; invisible (not removed) elsewhere, so nothing shifts.
+  // The Lot's video toggle sits top right, next to AirPlay.
   const vb = document.getElementById("videoBtn"), hasVideo = !!(s && s.video && state.status !== "error");
-  vb.style.visibility = hasVideo ? "visible" : "hidden";
+  vb.hidden = !hasVideo;
   vb.setAttribute("aria-label", state.watching ? "Back to audio only" : "Watch video");
   vb.setAttribute("aria-pressed", state.watching ? "true" : "false");
-  vb.innerHTML = svg("video", state.watching ? "var(--accent)" : "var(--ink)");
+  vb.innerHTML = svg("video", "currentColor");
   // mood colour from the artwork's average
   moodFrom(art);
 }
@@ -724,7 +771,7 @@ let npHTML = null;
 function renderTrack(s, offAir) {
   const t = currentTrack();
   let html = "";
-  if (!s || offAir || state.status === "error") html = "";
+  if (!s || offAir || state.status === "error" || !hasTracks(s)) html = "";
   else if (t) {
     const q = escapeHTML;
     html = `<div class="np-card">
@@ -735,13 +782,41 @@ function renderTrack(s, offAir) {
         aria-label="Search Spotify for ${q(t.title)} by ${q(t.artist)} (opens in a new tab)">${svg("open", "none")}Open in Spotify</a>
     </div>`;
   } else {
-    const st = !hasTracks(s) ? `${s.name} doesn't share track names`
-      : state.track?.status === "error" ? "Track info unavailable right now"
+    const st = state.track?.status === "error" ? "Track info unavailable right now"
       : state.track?.status === "none" ? "No track info for what's on now"
       : "Looking up the track…";
     html = `<div class="np-status" role="status">${escapeHTML(st)}</div>`;
   }
   if (html !== npHTML) { document.getElementById("np").innerHTML = html; npHTML = html; }
+}
+
+// Show progress: start and end time with a thin line filling up, for stations that publish both.
+let progHTML = null;
+function renderProgress() {
+  const s = state.current && byId[state.current], show = s && state.shows[s.id], now = Date.now();
+  let html = "";
+  if (s && show?.title && show.start && show.end && show.end > show.start && now >= show.start - 60000 && now < show.end && state.status !== "error") {
+    const pct = Math.min(100, Math.max(0, (now - show.start) / (show.end - show.start) * 100)).toFixed(1);
+    html = `<span>${hhmm(show.start)}</span><i><b style="width:${pct}%"></b></i><span>${hhmm(show.end)}</span>`;
+  }
+  if (html !== progHTML) { document.getElementById("sheetProg").innerHTML = html; progHTML = html; }
+}
+
+// Sleep timer: each tap moves Off → 15 → 30 → 60 → 90 min → Off. Pauses the radio when it runs out.
+const SLEEP_STEPS = [0, 15, 30, 60, 90];
+let sleepAt = 0, sleepTimer = null;
+function setSleep(min) {
+  clearTimeout(sleepTimer); sleepAt = min ? Date.now() + min * 60000 : 0;
+  if (min) sleepTimer = setTimeout(() => { sleepAt = 0; if (wantPlay) pauseNow(); toast("Sleep timer: radio paused"); renderSleep(); }, min * 60000);
+  toast(min ? `Sleep timer: ${min} min` : "Sleep timer off");
+  renderSleep();
+}
+function renderSleep() {
+  const b = document.getElementById("sleepBtn"), left = sleepAt ? Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) : 0;
+  const html = svg("moon", left ? "currentColor" : "none", left ? "" : 'stroke="currentColor" stroke-width="2" stroke-linejoin="round"') + (left ? `<small>${left}</small>` : "");
+  if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
+  b.classList.toggle("on", !!left);
+  b.setAttribute("aria-label", left ? `Sleep timer: ${left} min left. Tap to change` : "Sleep timer: off");
 }
 
 let moodSrc = null;
@@ -753,7 +828,7 @@ function moodFrom(src) {
       const c = document.createElement("canvas"); c.width = c.height = 1;
       const x = c.getContext("2d"); x.drawImage(img, 0, 0, 1, 1);
       let [r, g, b] = x.getImageData(0, 0, 1, 1).data;
-      const k = 0.32 * 255 / Math.max(r, g, b, 1); // keep it dark
+      const k = 0.42 * 255 / Math.max(r, g, b, 1); // keep it dark enough for white text
       document.getElementById("sheet").style.setProperty("--mood", `rgb(${(r * k) | 0},${(g * k) | 0},${(b * k) | 0})`);
     } catch { document.getElementById("sheet").style.removeProperty("--mood"); }
   };
@@ -785,11 +860,22 @@ function closeSheet() {
 document.getElementById("barOpen").onclick = () => state.current ? openSheet() : togglePlay();
 document.getElementById("sheetClose").onclick = closeSheet;
 document.getElementById("barPlay").onclick = document.getElementById("playBtn").onclick = togglePlay;
-document.getElementById("barPrev").onclick = document.getElementById("prevBtn").onclick = () => step(-1);
-document.getElementById("barNext").onclick = document.getElementById("nextBtn").onclick = () => step(1);
+document.getElementById("prevBtn").onclick = () => step(-1);
+document.getElementById("nextBtn").onclick = () => step(1);
+document.getElementById("sleepBtn").onclick = () => {
+  const cur = sleepAt ? Math.ceil((sleepAt - Date.now()) / 60000) : 0;
+  setSleep(SLEEP_STEPS.find(m => m > cur) || 0);
+};
+// AirPlay: Safari only, and only shown when a receiver is around.
+const airplayBtn = document.getElementById("airplayBtn");
+airplayBtn.innerHTML = svg("airplay", "currentColor");
+if (window.WebKitPlaybackTargetAvailabilityEvent) {
+  for (const el of [audio, video]) el.addEventListener("webkitplaybacktargetavailabilitychanged", e => { if (el === media()) airplayBtn.hidden = e.availability !== "available"; });
+  airplayBtn.onclick = () => media().webkitShowPlaybackTargetPicker();
+}
 document.getElementById("favBtn").onclick = () => state.current && toggleFav(state.current);
 document.getElementById("videoBtn").onclick = () => state.current && byId[state.current].video && play(state.current, { watch: !state.watching });
-for (const [id, name] of [["barPrev", "prev"], ["barNext", "next"], ["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
+for (const [id, name] of [["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
 document.getElementById("sheetClose").innerHTML = svg("down", "none");
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, textarea")) return;
@@ -807,7 +893,7 @@ sheet.addEventListener("touchend", e => { if (y0 !== null && e.changedTouches[0]
 let toastTimer;
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800); }
 
-function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); }
+function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); renderProgress(); renderSleep(); }
 
 // ---------- start
 tick(); setInterval(tick, 10000);
