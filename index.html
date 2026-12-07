@@ -238,7 +238,9 @@ const STATIONS = [
   { id: "lyl", name: "LYL Radio", city: "Lyon", logo: "lyl", stream: "https://icecast.lyl.live/live" },
   { id: "lot", name: "The Lot Radio", city: "Brooklyn", logo: "lot", stream: LOT + "/vaudio/index.m3u8", video: LOT + "/index.m3u8", hls: true, meta: ["lot"] },
   { id: "wwfm", name: "Worldwide FM", city: "London", logo: "wwfm", stream: "https://worldwide-fm.radiocult.fm/stream", meta: ["radiocult", "worldwide-fm"] },
-  { id: "subtle", name: "Subtle Radio", city: "London", logo: "subtle", stream: "https://subtle-radio-dd2656d9.radiocult.fm/stream", meta: ["radiocult", "subtle-radio-dd2656d9"] },
+  { id: "subtle", name: "Subtle Radio", city: "London", logo: "subtle", stream: "https://subtle-radio-dd2656d9.radiocult.fm/stream", meta: ["radiocult", "subtle-radio-dd2656d9"],
+    // Subtle has no per-show profile data anywhere we can use, so every show gets the residents directory.
+    links: [{ label: "Subtle residents", url: "https://www.subtleradio.com/residents" }] },
   { id: "cashmere", name: "Cashmere Radio", city: "Berlin", logo: "cashmere", stream: "https://cashmereradio.out.airtime.pro/cashmereradio_b", meta: ["airtime", "cashmereradio"] },
   { id: "doyou", name: "Do!! You!!! Radio", city: "London", logo: "doyou", stream: "https://doyouworld.out.airtime.pro/doyouworld_a", meta: ["airtime", "doyouworld"] },
   { id: "echobox", name: "Echobox Radio", city: "Amsterdam", logo: "echobox", stream: "https://play.streamnerd.nl/echobox/echobox/icecast.audio", probe: true },
@@ -686,7 +688,7 @@ function render() {
     ? `<a class="show-link" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(`${title}: show page on ${new URL(link).hostname.replace(/^www\./, "")} (opens in a new tab)`)}">${escapeHTML(title)}${svg("open", "none")}</a>`
     : escapeHTML(title);
   const st = document.getElementById("sheetTitle"); if (st.dataset.html !== titleHTML) { st.innerHTML = titleHTML; st.dataset.html = titleHTML; }
-  const links = s && show?.title && state.status !== "error" ? (show.links || []).slice(0, 3) : [];
+  const links = s && show?.title && state.status !== "error" ? (show.links?.length ? show.links : s.links || []).slice(0, 3) : [];
   const linksHTML = links.map(l => `<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(l.label)} (opens in a new tab)">${svg("open", "none")}${escapeHTML(l.label)}</a>`).join("");
   const sl = document.getElementById("sheetLinks"); if (sl.dataset.html !== linksHTML) { sl.innerHTML = linksHTML; sl.dataset.html = linksHTML; }
   document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
