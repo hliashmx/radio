@@ -13,10 +13,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-32.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<!-- loaded without blocking the first paint; the system font stands in until Inter arrives -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
 /* Radio for phones and tablets: the TV app's home (dark, orange accent, logo grid) reflowed for touch.
    Grid of stations on top, a player bar pinned to the bottom, a full-screen player sheet. */
@@ -29,7 +25,7 @@
   --dim2: #8d8d94;
   --accent: #ff5a1f;
   --warn: #ffb020;
-  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; /* SF Pro on Apple devices, no web font */
   --tile-r: 18px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -78,7 +74,7 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .tile img { -webkit-user-drag: none; pointer-events: none; }
 /* Press and hold (touch, pen): the tile sinks while the hold runs, so you can see it registering. */
 .tile.pressing .face { transform: scale(.92); transition: transform .55s cubic-bezier(.2,.8,.2,1); }
-@media (hover: hover) { .tile:hover .face { transform: scale(1.03); } }
+@media (hover: hover) { .tile:hover:not(:active) .face { transform: scale(1.03); } }
 .tile.current .face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
 .tile.current .name { color: var(--accent); }
 .name { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -994,7 +990,10 @@ if ("serviceWorker" in navigator) addEventListener("load", () => navigator.servi
 <script>
 if (!document.createElement("audio").canPlayType("application/vnd.apple.mpegurl")) {
   const sc = document.createElement("script");
-  sc.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"; sc.async = true; document.head.appendChild(sc);
+  sc.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"; sc.async = true;
+  // Subresource Integrity: SHA-384 of that exact file, so a changed CDN copy is refused.
+  sc.integrity = "sha384-9v3HcdYrO3D+OPDTjZ40RXocgE4GtXVCd3/mCS62JsM93JXgI1afJVuwjFvsu6ni"; sc.crossOrigin = "anonymous";
+  document.head.appendChild(sc);
 }
 </script>
 </body>
