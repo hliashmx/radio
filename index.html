@@ -437,6 +437,7 @@ function currentTrack() {
 }
 
 // Shows carry: title, detail, image, end (ms, when known) and next {title, start ms} for the "Up next" line.
+// Returns null when nothing is on air, undefined when the request failed (the caller keeps what it had).
 let ntsOnce = null; // NTS 1 and NTS 2 share one request per refresh
 async function fetchShow(s) {
   if (!s.meta) return null;
@@ -490,7 +491,7 @@ async function fetchShow(s) {
       const next = nx ? { title: decode(nx.title), start: Date.parse(nx.start) } : null;
       return onAir ? { title: decode(onAir.title), start: Date.parse(onAir.startDateUtc) || null, end, next } : next ? { title: null, next } : null;
     }
-  } catch (e) { console.warn("show", s.id, e); }
+  } catch (e) { console.warn("show", s.id, e); return undefined; }
   return null;
 }
 
@@ -499,6 +500,11 @@ async function refreshShows() {
   ntsOnce = null;
   await Promise.all(STATIONS.map(async s => {
     const show = await fetchShow(s);
+    if (show === undefined) { // failed: keep the last known show until its own end time has passed
+      const old = state.shows[s.id];
+      if (old?.end && old.end < Date.now()) delete state.shows[s.id];
+      return;
+    }
     if (show) { show.title = tidy(show.title); if (show.next) show.next.title = tidy(show.next.title); state.shows[s.id] = show; }
     else delete state.shows[s.id];
   }));
