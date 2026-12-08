@@ -192,6 +192,19 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   .eq i, .spin { animation: none; } .sheet { transition: none; }
 }
+
+/* Phones in landscape: artwork on the left, info and controls on the right, so the play row stays on screen.
+   overflow-y is the safety net for very short windows. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sheet { display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 28px; overflow-y: auto; padding-top: calc(var(--safe-t) + 8px); }
+  .sheet-top { grid-column: 1 / -1; }
+  .stage { grid-column: 1; grid-row: 2 / 4; margin: 0 0 8px; }
+  .sheet-info { grid-column: 2; grid-row: 2; margin: 0; max-width: none; align-self: end; }
+  .sheet-ctl { grid-column: 2; grid-row: 3; margin-top: 10px; gap: 14px; }
+  .sheet-ctl .round { width: 48px; height: 48px; } .sheet-ctl .round.play { width: 60px; height: 60px; }
+  .sheet-info .title { font-size: 22px; -webkit-line-clamp: 2; }
+  .np { margin-top: 8px; } .np-card { padding: 8px 10px; }
+}
 </style>
 </head>
 <body>
@@ -888,7 +901,8 @@ document.addEventListener("keydown", e => {
 // swipe down to close the player
 let y0 = null;
 sheet.addEventListener("touchstart", e => { y0 = e.touches[0].clientY; }, { passive: true });
-sheet.addEventListener("touchend", e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 90) closeSheet(); y0 = null; });
+// Only from the top: once the sheet scrolls (landscape), a downward drag is a scroll.
+sheet.addEventListener("touchend", e => { if (y0 !== null && sheet.scrollTop === 0 && e.changedTouches[0].clientY - y0 > 90) closeSheet(); y0 = null; });
 
 let toastTimer;
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800); }
