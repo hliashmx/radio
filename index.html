@@ -438,7 +438,7 @@ function currentTrack() {
 
 // Shows carry: title, detail, image, end (ms, when known) and next {title, start ms} for the "Up next" line.
 // Returns null when nothing is on air, undefined when the request failed (the caller keeps what it had).
-let ntsOnce = null; // NTS 1 and NTS 2 share one request per refresh
+let ntsOnce = null, rcSchedOnce = null; // NTS 1 and NTS 2 share one request per refresh, and so do the Radiocult stations
 async function fetchShow(s) {
   if (!s.meta) return null;
   const [kind, key] = s.meta;
@@ -482,7 +482,7 @@ async function fetchShow(s) {
       // because Radiocult's schedule API only answers its own site.
       const [live, sched] = await Promise.all([
         getJSON(`https://api.radiocult.fm/api/station/${key}/schedule/live`),
-        getJSON("radiocult-schedule.json").catch(() => null),
+        rcSchedOnce ||= getJSON("radiocult-schedule.json").catch(() => null),
       ]);
       const c = live.result?.content, now = Date.now();
       const onAir = c && typeof c === "object" && c.title ? c : null;
@@ -495,10 +495,16 @@ async function fetchShow(s) {
   return null;
 }
 
-let showTimer = null;
+// While the page is hidden (phone locked) only the current station is refreshed: the lock screen needs nothing else.
+// Calls within 15 s of the last one are dropped (the 2-minute interval and the show-change timer can bunch up),
+// except a full refresh right after a locked-screen one, so the grid catches up when the app is back.
+let showTimer = null, lastRefresh = 0, lastPartial = false;
 async function refreshShows() {
-  ntsOnce = null;
-  await Promise.all(STATIONS.map(async s => {
+  const only = document.hidden && state.current ? state.current : null;
+  if (Date.now() - lastRefresh < 15000 && !(lastPartial && !only)) return;
+  lastRefresh = Date.now(); lastPartial = !!only;
+  ntsOnce = rcSchedOnce = null;
+  await Promise.all(STATIONS.filter(s => !only || s.id === only).map(async s => {
     const show = await fetchShow(s);
     if (show === undefined) { // failed: keep the last known show until its own end time has passed
       const old = state.shows[s.id];
@@ -511,7 +517,8 @@ async function refreshShows() {
   render(); updateSession();
   // Refresh again just after the soonest show change, so titles flip on time rather than up to 2 minutes late.
   const now = Date.now();
-  const ends = Object.values(state.shows).flatMap(x => [x.end, x.next?.start]).filter(t => t > now);
+  const pool = only ? [state.shows[only]] : Object.values(state.shows);
+  const ends = pool.filter(Boolean).flatMap(x => [x.end, x.next?.start]).filter(t => t > now);
   clearTimeout(showTimer);
   if (ends.length) showTimer = setTimeout(refreshShows, Math.min(...ends) - now + 20000);
 }
