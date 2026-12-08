@@ -229,7 +229,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
   </div>
 </div>
 
-<section class="sheet" id="sheet" aria-label="Player" aria-hidden="true">
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Player" inert>
   <div class="sheet-top">
     <button class="close" id="sheetClose" aria-label="Close player"></button>
     <span class="live" id="sheetLive">LIVE</span>
@@ -864,10 +864,21 @@ grid.addEventListener("click", e => {
   if (id === state.current && state.status !== "error") openSheet(); else play(id);
 });
 
+// The player is a modal dialog: inert while closed (out of the Tab order and VoiceOver), and while open the page
+// behind it is inert. Focus moves into it on open and back to whatever opened it on close.
 const sheet = document.getElementById("sheet");
-function openSheet() { sheet.classList.add("open"); sheet.setAttribute("aria-hidden", "false"); }
+const behind = [document.querySelector(".wrap"), document.getElementById("bar")];
+let opener = null;
+function openSheet() {
+  if (!sheet.classList.contains("open")) opener = document.activeElement;
+  sheet.inert = false; behind.forEach(el => el.inert = true);
+  sheet.classList.add("open");
+  document.getElementById("sheetClose").focus({ preventScroll: true });
+}
 function closeSheet() {
-  sheet.classList.remove("open"); sheet.setAttribute("aria-hidden", "true");
+  if (!sheet.classList.contains("open")) return;
+  sheet.classList.remove("open"); sheet.inert = true; behind.forEach(el => el.inert = false);
+  opener?.focus?.({ preventScroll: true }); opener = null;
   if (state.watching && state.current) play(state.current); // video off when the player closes
 }
 document.getElementById("barOpen").onclick = () => state.current ? openSheet() : togglePlay();
