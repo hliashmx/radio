@@ -192,6 +192,8 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
   background: var(--ink); color: var(--bg); font-weight: 600; font-size: 14px; padding: 9px 16px; border-radius: 20px;
   opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.show { opacity: 1; }
+/* Visually hidden, still read by VoiceOver */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .eq i, .spin { animation: none; } .sheet { transition: none; }
@@ -263,6 +265,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
 </section>
 
 <div class="toast" id="toast" role="status"></div>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
 <audio id="audio" preload="none"></audio>
 <video id="video" playsinline preload="none" hidden></video>
 
@@ -754,13 +757,24 @@ function playIcon() {
 // Rebuilds the grid only when the order changes (favorites); otherwise swaps just the tiles whose markup changed,
 // so logos aren't reloaded and nothing flickers on every status or title update.
 let gridOrder = "", tileCache = {};
+// Swapping markup drops keyboard and VoiceOver focus, so it is put back on the same station afterwards.
 function renderGrid() {
   const list = ordered(), order = list.map(s => s.id).join();
-  if (order !== gridOrder) { grid.innerHTML = list.map(s => (tileCache[s.id] = tileHTML(s))).join(""); gridOrder = order; return; }
-  for (const s of list) {
+  const focusedId = document.activeElement?.closest?.(".tile")?.dataset.id;
+  if (order !== gridOrder) { grid.innerHTML = list.map(s => (tileCache[s.id] = tileHTML(s))).join(""); gridOrder = order; }
+  else for (const s of list) {
     const h = tileHTML(s);
     if (h !== tileCache[s.id]) { tileCache[s.id] = h; grid.querySelector(`[data-id="${s.id}"]`).outerHTML = h; }
   }
+  const f = focusedId && grid.querySelector(`[data-id="${focusedId}"]`);
+  if (f && f !== document.activeElement) f.focus({ preventScroll: true });
+}
+
+// Playback changes for VoiceOver, through one polite live region, each said once.
+let lastSay = "";
+function say(msg) {
+  if (!msg || msg === lastSay) return; lastSay = msg;
+  const el = document.getElementById("sr"); el.textContent = ""; setTimeout(() => { el.textContent = msg; }, 50);
 }
 
 // Swaps an image only once the new one is decoded: no blank frame between station logos.
@@ -783,6 +797,10 @@ function render() {
   const offAir = s && state.status === "error" && state.offline[s.id];
   const title = !s ? "Pick a station" : state.status === "error" ? (offAir ? "Off air right now" : "Stream unavailable") : (show?.title || `Live from ${s.city}`);
   const art = s ? (show?.image || logoUrl(s)) : "icons/icon-192.png";
+  say(!s ? "" : state.reconnecting ? "Reconnecting"
+    : state.status === "playing" ? `Playing ${s.name}${show?.title ? ", " + show.title : ""}`
+    : state.status === "error" ? (offAir ? `${s.name} is off air` : `Can't connect to ${s.name}`)
+    : state.status === "paused" ? "Paused" : "");
   document.getElementById("barMeta").textContent = meta;
   document.getElementById("barTitle").textContent = title;
   // Its label overrides the visible text, so it says what's playing.
