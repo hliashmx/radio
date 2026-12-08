@@ -136,7 +136,7 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 /* The stage takes whatever height the info and controls leave, and the artwork fits inside it (container units),
    so it never spills over the LIVE badge or the text however tall the info gets. */
 .stage { flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 18px 0 18px; container-type: size; }
-.big-art { width: min(100%, 420px, 46vh); width: min(100cqw, 100cqh, 420px); aspect-ratio: 1; border-radius: 13%; /* logos have ~12.2% transparent corners */ object-fit: cover; box-shadow: 0 18px 50px #0007; }
+.big-art { width: min(100%, 420px, 46vh); width: min(100cqw, 100cqh, 420px); aspect-ratio: 1; border-radius: 13%; /* the art JPEGs are square and opaque: the corners come from here */ object-fit: cover; box-shadow: 0 18px 50px #0007; }
 video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px); width: min(100cqw, 900px, calc(100cqh * 16 / 9)); object-fit: contain; background: #000; }
 .sheet-info, .sheet-ctl { flex: none; }
 .sheet-info { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
@@ -329,8 +329,7 @@ let hls = null;
 const rank = s => (state.offline[s.id] ? 2 : 0) + (state.favs.has(s.id) ? 0 : 1);
 const ordered = () => STATIONS.map((s, i) => [rank(s), i, s]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 const logoUrl = s => `logos/${s.logo}.png?v=2`;          // 360px: grid and player bar
-const bigLogoUrl = s => `logos/big/${s.logo}.png?v=2`;   // 1024px: full player
-const artUrl = s => `logos/art/${s.logo}.jpg?v=1`;       // 1024px, square and opaque: lock screen (iOS paints transparent corners white)
+const artUrl = s => `logos/art/${s.logo}.jpg?v=1`;       // 1024px, square and opaque: lock screen (iOS paints transparent corners white) and full player
 const absUrl = u => new URL(u, location.href).href;
 
 // ---------- now-playing info
@@ -786,8 +785,9 @@ function render() {
   if (s && s.video && state.watching) {
     if (video.hidden || video.parentElement !== stage) { stage.appendChild(video); video.hidden = false; video.className = "big-art"; bigArt.hidden = true; }
   } else {
-    const big = s ? (show?.image || bigLogoUrl(s)) : art;
-    video.hidden = true; bigArt.hidden = false; setImg(bigArt, big);
+    // The big artwork only loads while the player is open (openSheet() renders), not for every station tapped.
+    const big = s ? (show?.image || artUrl(s)) : art;
+    video.hidden = true; bigArt.hidden = false; if (sheet.classList.contains("open")) setImg(bigArt, big);
   }
   // The Lot's video toggle sits top right, next to AirPlay.
   const vb = document.getElementById("videoBtn"), hasVideo = !!(s && s.video && state.status !== "error");
@@ -895,6 +895,7 @@ function openSheet() {
   sheet.inert = false; behind.forEach(el => el.inert = true);
   sheet.classList.add("open");
   document.getElementById("sheetClose").focus({ preventScroll: true });
+  render(); // loads the big artwork
 }
 function closeSheet() {
   if (!sheet.classList.contains("open")) return;
