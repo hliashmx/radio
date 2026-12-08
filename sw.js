@@ -3,7 +3,9 @@
 // - Logos and icons: from the cache; the grid logos are precached, the rest filled on first use
 //   (their URLs carry ?v=N, bump it to replace one).
 // - Streams, station APIs and the schedule JSON are never touched: they always go straight to the network.
-const VERSION = "radio-v2";
+// - The square artwork (logos/art/*.jpg) isn't touched either: the iPhone lock screen showed no cover when it came
+//   from this cache. The browser's normal HTTP cache still keeps it.
+const VERSION = "radio-v3";
 // Same ?v= as logoUrl() in index.html, so the page's requests hit these entries.
 const LOGOS = ["nts", "kiosk", "dublab", "lyl", "lot", "wwfm", "subtle", "cashmere", "doyou", "echobox", "rrfm", "operator"]
   .map(n => `logos/${n}.png?v=2`);
@@ -21,7 +23,7 @@ self.addEventListener("activate", e => {
 
 self.addEventListener("fetch", e => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".json") || req.headers.has("range")) return;
+  if (req.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".json") || url.pathname.includes("/logos/art/") || req.headers.has("range")) return;
 
   if (req.mode === "navigate") {
     // Stale-while-revalidate: no waiting on a weak connection. no-cache makes the refresh revalidate
