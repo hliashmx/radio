@@ -52,6 +52,9 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .live { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--bg);
   border-radius: 7px; padding: 4px 9px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
 .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bg); }
+/* Offline: a pill next to the title while the device has no network */
+.offline-pill { display: none; background: var(--button); color: var(--dim); border-radius: 7px; padding: 4px 9px; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; }
+.is-offline .offline-pill { display: inline-flex; }
 .clock { margin-left: auto; font-size: 20px; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 /* Grid */
@@ -212,6 +215,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
 <div class="wrap">
   <header>
     <h1>Radio</h1>
+    <span class="offline-pill">OFFLINE</span>
     <span class="clock" id="clock"></span>
   </header>
   <p class="hint" id="hint">Tap to play. Press and hold a station to make it a favorite.</p>
@@ -578,6 +582,10 @@ function clearRetry() { clearTimeout(retryTimer); clearTimeout(stallTimer); clea
 function play(id, { watch = false, retry = false } = {}) {
   const s = byId[id];
   clearRetry();
+  if (!navigator.onLine) { // fail fast instead of a minute of "Reconnecting"; the "online" event starts it
+    stopAll(); state.current = id; state.status = "error"; state.reconnecting = false; wantPlay = false; resumeWhenOnline = true;
+    toast("You're offline"); render(); updateSession(); return;
+  }
   if (!retry) { retries = 0; state.reconnecting = false; resumeOnReturn = false; resumeWhenOnline = false; }
   const changed = id !== state.current;
   state.current = id; state.watching = watch && !!s.video; state.status = "loading"; wantPlay = true;
@@ -1000,6 +1008,9 @@ document.addEventListener("visibilitychange", () => {
   else if (videoOnReturn && wantPlay && state.current && sheet.classList.contains("open")) play(state.current, { watch: true });
   resumeOnReturn = videoOnReturn = false;
 });
+// Offline indicator (the OFFLINE pill) and a toast when the connection changes.
+const setOnline = ev => { document.documentElement.classList.toggle("is-offline", !navigator.onLine); if (ev) toast(navigator.onLine ? "Back online" : "You're offline"); };
+addEventListener("online", setOnline); addEventListener("offline", setOnline); setOnline();
 // Tell iOS (Safari 16.4+) this is music playback, so it carries on in the background and with the silent switch on.
 try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
 // App shell cache: instant start from the home screen and a working page on a bad connection.

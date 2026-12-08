@@ -1,9 +1,13 @@
 // Radio app shell cache.
-// - The page: network first (so a push shows up on the next open), the cached copy if the network is slow or gone.
-// - Logos and icons: from the cache, filled on first use (their URLs carry ?v=N, bump it to replace one).
-// - Streams, station APIs, fonts and the schedule JSON are never touched: they always go straight to the network.
-const VERSION = "radio-v1";
-const SHELL = ["./", "manifest.webmanifest", "icons/icon-32.png", "icons/icon-180.png", "icons/icon-192.png"];
+// - The page: the cached copy at once, refreshed in the background (so a push shows up on the next open).
+// - Logos and icons: from the cache; the grid logos are precached, the rest filled on first use
+//   (their URLs carry ?v=N, bump it to replace one).
+// - Streams, station APIs and the schedule JSON are never touched: they always go straight to the network.
+const VERSION = "radio-v2";
+// Same ?v= as logoUrl() in index.html, so the page's requests hit these entries.
+const LOGOS = ["nts", "kiosk", "dublab", "lyl", "lot", "wwfm", "subtle", "cashmere", "doyou", "echobox", "rrfm", "operator"]
+  .map(n => `logos/${n}.png?v=2`);
+const SHELL = ["./", "manifest.webmanifest", "icons/icon-32.png", "icons/icon-180.png", "icons/icon-192.png", ...LOGOS];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,14 +24,14 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET" || url.origin !== location.origin || url.pathname.endsWith(".json") || req.headers.has("range")) return;
 
   if (req.mode === "navigate") {
+    // Stale-while-revalidate: no waiting on a weak connection. no-cache makes the refresh revalidate
+    // instead of trusting the HTTP cache (GitHub Pages sends max-age=600).
     e.respondWith((async () => {
       const cache = await caches.open(VERSION);
-      const net = fetch(req).then(r => { if (r.ok) cache.put("./", r.clone()); return r; });
-      net.catch(() => {}); // a late failure after the cached copy was served is fine
-      // Give the network 4 s, then fall back to the last good copy (and still let the fetch refresh it).
-      const slow = new Promise(res => setTimeout(res, 4000)).then(() => cache.match("./"));
-      try { return (await Promise.race([net, slow])) || await net; }
-      catch { return (await cache.match("./")) || Response.error(); }
+      const cached = await cache.match("./");
+      const refresh = fetch(req, { cache: "no-cache" }).then(r => { if (r.ok) cache.put("./", r.clone()); return r; });
+      if (cached) { e.waitUntil(refresh.catch(() => {})); return cached; }
+      return refresh.catch(() => Response.error());
     })());
     return;
   }
