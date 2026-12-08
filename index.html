@@ -549,8 +549,10 @@ async function probeAll() { await Promise.all(STATIONS.map(probe)); render(); }
 // ---------- playback
 function media() { return state.current && byId[state.current].id === "lot" && state.watching ? video : audio; }
 
-function stopAll() {
-  for (const m of [audio, video]) { m.pause(); m.removeAttribute("src"); m.load(); }
+// keepAudio: leave the audio element playing; the caller assigns a new src, which replaces the old stream in place
+// (tearing it down first empties the iOS audio session for a moment, and a lock-screen skip can get suspended in that gap).
+function stopAll(keepAudio = false) {
+  for (const m of [audio, video]) { if (keepAudio && m === audio) continue; m.pause(); m.removeAttribute("src"); m.load(); }
   if (hls) { hls.destroy(); hls = null; }
 }
 
@@ -577,9 +579,9 @@ function play(id, { watch = false, retry = false } = {}) {
   const s = byId[id];
   clearRetry();
   if (!retry) { retries = 0; state.reconnecting = false; resumeOnReturn = false; resumeWhenOnline = false; }
-  stopAll();
   const changed = id !== state.current;
   state.current = id; state.watching = watch && !!s.video; state.status = "loading"; wantPlay = true;
+  stopAll(!state.watching && !s.hls); // audio to audio (not HLS): swap the src on the same element
   if (changed || trackIdle) refreshTrack(); // new station: drop the old song at once and look up the new one
   store.set("last", id);
   const el = media();
