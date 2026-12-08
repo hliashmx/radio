@@ -607,11 +607,20 @@ async function streamError(missing) {
 
 // Buffering that never recovers (common after a network switch) counts as a drop.
 // Judged by real progress (currentTime), not events: iOS fires "stalled" when the screen locks even though sound is fine.
-function armStall() {
+function armStall(ms = 15000) {
   clearTimeout(stallTimer);
   const el = media(), t0 = el.currentTime;
-  stallTimer = setTimeout(() => { if (wantPlay && media() === el && el.currentTime - t0 < 1) streamError(false); }, 15000);
+  stallTimer = setTimeout(() => { if (wantPlay && media() === el && el.currentTime - t0 < 1) streamError(false); }, ms);
 }
+// Heartbeat: a stream can freeze without firing any event (seen after a network switch). Two ticks
+// (about 10 s) without progress while "playing" counts as a drop.
+let lastT = -1, frozen = 0;
+setInterval(() => {
+  if (!wantPlay || state.status !== "playing") { frozen = 0; lastT = -1; return; }
+  const t = media().currentTime;
+  frozen = t === lastT ? frozen + 1 : 0; lastT = t;
+  if (frozen >= 2) { frozen = 0; streamError(false); }
+}, 5000);
 
 function fail(missing) {
   const s = byId[state.current]; if (!s) return;
@@ -662,7 +671,7 @@ for (const el of [audio, video]) {
   for (const ev of ["waiting", "stalled"]) el.addEventListener(ev, () => {
     if (el !== media() || !wantPlay) return;
     if (ev === "waiting") { clearTimeout(steadyTimer); if (state.status !== "loading") { state.status = "loading"; render(); } }
-    armStall();
+    armStall(ev === "waiting" ? 8000 : 15000); // really buffering: give up sooner
   });
   // A pause we didn't ask for (headphones out, Control Centre) = the listener paused. A live stream "ending" = a drop.
   el.addEventListener("pause", () => {
