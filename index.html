@@ -171,6 +171,14 @@ video.big-art { border-radius: 22px; aspect-ratio: 16/9; width: min(100%, 900px)
 #sleepBtn.on { background: var(--ink); color: var(--bg); }
 #sleepBtn small { position: absolute; bottom: 7px; font-size: 10px; font-weight: 700; line-height: 1; }
 #sleepBtn.on svg { transform: translateY(-5px); width: 20px; height: 20px; }
+/* Favorites sync: copy the ids on one device, paste them on another (Universal Clipboard) */
+.sync { flex: none; position: relative; margin-top: 4px; text-align: center; font-size: 13px; color: var(--dim2); }
+.sync summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; cursor: pointer; list-style: none; }
+.sync summary::-webkit-details-marker { display: none; }
+/* Opens as a small panel above the toggle, so the player's layout doesn't move. */
+.sync-in { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 2; width: max-content; max-width: calc(100vw - 44px);
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px; border-radius: 30px; background: var(--surface); box-shadow: 0 10px 40px #0009; }
+.sync input { height: 44px; min-width: 0; flex: 0 1 220px; padding: 0 14px; border-radius: 22px; border: 0; background: var(--button); color: var(--ink); font: inherit; font-size: 16px; }
 .pill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 14px; border-radius: 22px; background: var(--button); font-weight: 600; font-size: 15px; }
 .pill svg { width: 20px; height: 20px; }
 
@@ -210,6 +218,9 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
   .sheet-ctl .round { width: 48px; height: 48px; } .sheet-ctl .round.play { width: 60px; height: 60px; }
   .sheet-info .title { font-size: 22px; -webkit-line-clamp: 2; }
   .np { margin-top: 8px; } .np-card { padding: 8px 10px; }
+  /* In the controls row under the artwork: an extra grid row would take height from the info column. */
+  .stage { grid-row: 2; } .sync { grid-column: 1; grid-row: 3; align-self: center; margin-top: 10px; }
+  .sync-in { left: 0; transform: none; }
 }
 </style>
 </head>
@@ -262,6 +273,14 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
     <button class="round" id="nextBtn" aria-label="Next station"></button>
     <button class="round" id="sleepBtn" aria-label="Sleep timer: off"></button>
   </div>
+  <details class="sync">
+    <summary>Sync favorites</summary>
+    <form class="sync-in" id="syncForm">
+      <button type="button" class="pill" id="copyFavs">Copy favorites</button>
+      <input id="favCode" name="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste favorites here" aria-label="Favorites code from another device">
+      <button type="submit" class="pill">Import</button>
+    </form>
+  </details>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
@@ -665,9 +684,12 @@ function step(delta) {
   play(list[i].id);
 }
 
+// Asks Safari to keep favorites when it clears storage of sites not used for a while (granted by heuristics).
+const keepStorage = () => { try { navigator.storage?.persist?.().catch(() => {}); } catch {} };
 function toggleFav(id) {
   if (state.favs.has(id)) state.favs.delete(id); else state.favs.add(id);
   store.set("favs", [...state.favs]);
+  if (state.favs.has(id)) keepStorage();
   toast(state.favs.has(id) ? `${byId[id].name} added to favorites` : `${byId[id].name} removed from favorites`);
   render();
 }
@@ -985,6 +1007,23 @@ if (window.WebKitPlaybackTargetAvailabilityEvent) {
   airplayBtn.onclick = () => media().webkitShowPlaybackTargetPicker();
 }
 document.getElementById("favBtn").onclick = () => state.current && toggleFav(state.current);
+// Favorites sync between devices: the code is the comma-separated station ids.
+document.getElementById("copyFavs").onclick = async () => {
+  const code = [...state.favs].join(",");
+  if (!code) { toast("No favorites yet"); return; }
+  try { await navigator.clipboard.writeText(code); toast("Favorites copied"); }
+  catch { const f = document.getElementById("favCode"); f.value = code; f.select(); toast("Copy the code from the field"); }
+};
+document.getElementById("syncForm").onsubmit = e => {
+  e.preventDefault();
+  const f = document.getElementById("favCode");
+  const ids = [...new Set(f.value.split(/[\s,]+/).filter(id => Object.hasOwn(byId, id)))];
+  if (!ids.length) { toast("No stations found in that code"); return; }
+  ids.forEach(id => state.favs.add(id));
+  store.set("favs", [...state.favs]); keepStorage();
+  f.value = ""; render();
+  toast(`${ids.length} favorite${ids.length === 1 ? "" : "s"} imported`);
+};
 document.getElementById("videoBtn").onclick = () => state.current && byId[state.current].video && play(state.current, { watch: !state.watching });
 for (const [id, name] of [["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
 document.getElementById("sheetClose").innerHTML = svg("down", "none");
