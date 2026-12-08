@@ -569,12 +569,14 @@ function attach(el, url, isHls) {
 const RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
 // pausedAt: when iOS last paused us in the background; coming back later than a minute after that doesn't resume.
 let wantPlay = false, resumeOnReturn = false, pausedAt = 0, videoOnReturn = false, retries = 0, retryTimer = null, stallTimer = null, steadyTimer = null;
+// resumeWhenOnline: the retries ran out while offline (not an off-air station), so the "online" event tries again.
+let resumeWhenOnline = false;
 function clearRetry() { clearTimeout(retryTimer); clearTimeout(stallTimer); clearTimeout(steadyTimer); }
 
 function play(id, { watch = false, retry = false } = {}) {
   const s = byId[id];
   clearRetry();
-  if (!retry) { retries = 0; state.reconnecting = false; resumeOnReturn = false; }
+  if (!retry) { retries = 0; state.reconnecting = false; resumeOnReturn = false; resumeWhenOnline = false; }
   stopAll();
   const changed = id !== state.current;
   state.current = id; state.watching = watch && !!s.video; state.status = "loading"; wantPlay = true;
@@ -614,13 +616,14 @@ function armStall() {
 function fail(missing) {
   const s = byId[state.current]; if (!s) return;
   clearRetry(); wantPlay = false; state.reconnecting = false;
+  resumeWhenOnline = !missing; // a network give-up: try again when we're back online
   stopAll();
   if (missing) state.offline[s.id] = true;
   state.status = "error"; render(); updateSession();
 }
 
 function pauseNow() {
-  wantPlay = false; resumeOnReturn = videoOnReturn = false; clearRetry(); state.reconnecting = false;
+  wantPlay = false; resumeOnReturn = videoOnReturn = resumeWhenOnline = false; clearRetry(); state.reconnecting = false;
   media().pause(); state.status = "paused"; render(); updateSession();
 }
 
@@ -672,8 +675,13 @@ for (const el of [audio, video]) {
   el.addEventListener("ended", () => { if (el === media()) streamError(false); });
   el.addEventListener("error", () => { if (el === media() && el.getAttribute("src")) streamError(false); });
 }
-// Back online: reconnect straight away instead of waiting out the retry delay.
-window.addEventListener("online", () => { if (wantPlay && state.status !== "playing") { retries = 0; play(state.current, { watch: state.watching, retry: true }); } });
+// Back online: reconnect straight away instead of waiting out the retry delay, also after the retries gave up.
+window.addEventListener("online", () => {
+  if ((wantPlay && state.status !== "playing") || (resumeWhenOnline && state.current)) {
+    resumeWhenOnline = false; retries = 0;
+    play(state.current, { watch: state.watching, retry: true });
+  }
+});
 
 // ---------- lock screen / control centre
 function updateSession() {
