@@ -738,8 +738,9 @@ function updateSession() {
     title: state.status === "error" ? "Stream unavailable" : track ? track.title : (show?.title || `Live from ${s.city}`),
     artist: track ? `${track.artist} · ${s.name}` : s.name, album: track && show?.title ? show.title : "Radio",
     // Cover: the song's artwork, else the show image while a song is known; with no track info, the station logo.
+    // NTS never has track info, but its show images are made for the show, so they stay.
     artwork: [track?.artBig ? { src: track.artBig, sizes: "512x512", type: "image/jpeg" }
-      : track && show?.image ? { src: show.image, sizes: "320x320", type: "image/jpeg" }
+      : (track || s.meta?.[0] === "nts") && show?.image ? { src: show.image, sizes: "320x320", type: "image/jpeg" }
       : { src: absUrl(artUrl(s)), sizes: "1024x1024", type: "image/jpeg" }],
   };
   const key = JSON.stringify(meta);
