@@ -26,11 +26,16 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Start from the schedules that are live now
+        # A failed scrape below then keeps the last good data instead of publishing an empty file.
+        run: |
+          curl -fsS https://hliashmx.github.io/radio/lot-schedule.json -o lot-schedule.json || echo '{"shows":[]}' > lot-schedule.json
+          curl -fsS https://hliashmx.github.io/radio/radiocult-schedule.json -o radiocult-schedule.json || echo '{"stations":{}}' > radiocult-schedule.json
       - name: Collect The Lot Radio's schedule
-        # If their page changes and nothing is found, publish anyway without it (the app then shows no title).
-        run: python3 scripts/lot_schedule.py lot-schedule.json || echo '{"shows":[]}' > lot-schedule.json
+        # lot_schedule.py exits before writing when it finds nothing (their page changed), so the seeded file stays.
+        run: python3 scripts/lot_schedule.py lot-schedule.json || echo "::warning::Lot schedule scrape failed, keeping the previous file"
       - name: Collect the Radiocult schedules (Worldwide FM, Subtle)
-        run: python3 scripts/radiocult_schedule.py radiocult-schedule.json || echo '{"stations":{}}' > radiocult-schedule.json
+        run: python3 scripts/radiocult_schedule.py radiocult-schedule.json || echo "::warning::Radiocult fetch failed, keeping the previous file"
       - name: Assemble the site
         run: |
           mkdir _site

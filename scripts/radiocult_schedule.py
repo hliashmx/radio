@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes radiocult-schedule.json: the next 36 hours of shows for the Radiocult stations (Worldwide FM, Subtle),
 as {station key: [{title, start, end}]}. Radiocult's schedule API only answers its own site, so the hourly
-GitHub Action collects it and publishes it next to the web app. A station that fails is left out."""
+GitHub Action collects it and publishes it next to the web app. A station that fails keeps its data from the
+previous file; if no station answers at all, the file is left untouched and the script exits with an error."""
 import datetime
 import json
 import sys
@@ -32,6 +33,15 @@ def main(out):
                  for s in data.get("schedules", []) if s.get("title") and s.get("startDateUtc") and s.get("endDateUtc")]
         result[key] = sorted(shows, key=lambda x: x["start"])
         print(f"{key}: {len(shows)} shows")
+    if not any(result.values()):
+        sys.exit("no schedule from any station")
+    try:
+        with open(out) as f:
+            prev = json.load(f).get("stations", {})
+    except Exception:  # noqa: BLE001 - no previous file (first run) or an unreadable one
+        prev = {}
+    for key in STATIONS:
+        result.setdefault(key, prev.get(key, []))  # keep the last good data for a station that failed
     with open(out, "w") as f:
         json.dump({"updated": now.isoformat(timespec="seconds"), "stations": result}, f, ensure_ascii=False, indent=1)
 
