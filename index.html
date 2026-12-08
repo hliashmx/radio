@@ -74,6 +74,11 @@ h1 { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.5px; line-
 .face img { position: relative; width: 100%; height: 100%; display: block; border-radius: var(--tile-r); object-fit: cover; }
 .tile.offline .face { opacity: .4; }
 .tile:active .face { transform: scale(.96); }
+/* No image drag ghost on a Mac; the tile, not the logo, takes the pointer. */
+.tile img { -webkit-user-drag: none; pointer-events: none; }
+/* Press and hold (touch, pen): the tile sinks while the hold runs, so you can see it registering. */
+.tile.pressing .face { transform: scale(.92); transition: transform .55s cubic-bezier(.2,.8,.2,1); }
+@media (hover: hover) { .tile:hover .face { transform: scale(1.03); } }
 .tile.current .face { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
 .tile.current .name { color: var(--accent); }
 .name { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -746,6 +751,9 @@ function render() {
   renderGrid();
   // The how-to line only until the first favorite is made.
   const hint = document.getElementById("hint"); hint.hidden = state.favs.size > 0; grid.classList.toggle("no-hint", hint.hidden);
+  hint.textContent = matchMedia("(pointer: fine)").matches
+    ? "Click to play. Right-click, or press F, to favorite a station."
+    : "Tap to play. Press and hold a station to make it a favorite.";
   const s = state.current && byId[state.current], show = s && state.shows[s.id];
   const lead = state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
   const meta = !s ? lead : state.status === "error" ? `${lead} · ${s.name}` : `${lead} · ${s.name} · ${s.city}`;
@@ -870,14 +878,29 @@ function moodFrom(src) {
 }
 
 // ---------- input
-let holdTimer = null, held = false;
+// Favorites: press and hold on touch and pen (a finger that moves more than 10 px cancels it);
+// right-click or F on a focused tile with a mouse or trackpad, so a slow click never favorites.
+let holdTimer = null, held = false, sx = 0, sy = 0, pressing = null;
+function cancelHold() { clearTimeout(holdTimer); pressing?.classList.remove("pressing"); pressing = null; }
 grid.addEventListener("pointerdown", e => {
+  if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
   const t = e.target.closest(".tile"); if (!t) return;
-  held = false; clearTimeout(holdTimer);
-  holdTimer = setTimeout(() => { held = true; navigator.vibrate?.(15); toggleFav(t.dataset.id); }, 550);
+  held = false; cancelHold(); sx = e.clientX; sy = e.clientY;
+  pressing = t; t.classList.add("pressing");
+  holdTimer = setTimeout(() => { held = true; cancelHold(); navigator.vibrate?.(15); toggleFav(t.dataset.id); }, 550);
 });
-for (const ev of ["pointerup", "pointercancel", "pointerleave"]) grid.addEventListener(ev, () => clearTimeout(holdTimer));
-grid.addEventListener("contextmenu", e => e.preventDefault());
+grid.addEventListener("pointermove", e => { if (pressing && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancelHold(); });
+for (const ev of ["pointerup", "pointercancel", "pointerleave"]) grid.addEventListener(ev, cancelHold);
+grid.addEventListener("contextmenu", e => {
+  e.preventDefault();
+  if (!matchMedia("(pointer: fine)").matches) return; // touch uses press and hold above
+  const t = e.target.closest(".tile"); if (t) toggleFav(t.dataset.id);
+});
+grid.addEventListener("keydown", e => {
+  if (e.key.toLowerCase() === "f" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const t = e.target.closest(".tile"); if (t) { e.preventDefault(); toggleFav(t.dataset.id); }
+  }
+});
 grid.addEventListener("click", e => {
   const t = e.target.closest(".tile"); if (!t) return;
   if (held) { held = false; return; }
