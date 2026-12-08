@@ -737,8 +737,9 @@ function updateSession() {
   const meta = {
     title: state.status === "error" ? "Stream unavailable" : track ? track.title : (show?.title || `Live from ${s.city}`),
     artist: track ? `${track.artist} · ${s.name}` : s.name, album: track && show?.title ? show.title : "Radio",
+    // Cover: the song's artwork, else the show image while a song is known; with no track info, the station logo.
     artwork: [track?.artBig ? { src: track.artBig, sizes: "512x512", type: "image/jpeg" }
-      : show?.image ? { src: show.image, sizes: "320x320", type: "image/jpeg" }
+      : track && show?.image ? { src: show.image, sizes: "320x320", type: "image/jpeg" }
       : { src: absUrl(artUrl(s)), sizes: "1024x1024", type: "image/jpeg" }],
   };
   const key = JSON.stringify(meta);
