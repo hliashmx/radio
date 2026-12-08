@@ -699,7 +699,10 @@ function tileHTML(s) {
   else if (cur && state.status === "loading") badge = `<span class="badge state"><span class="spin"></span></span>`;
   else if (cur && state.status === "error") badge = `<span class="badge warn">!</span>`;
   const sub = off ? "Offline" : (show?.title || "");
-  return `<button class="tile${cur ? " current" : ""}${off ? " offline" : ""}" data-id="${s.id}" aria-label="${s.name}${state.favs.has(s.id) ? ", favorite" : ""}${off ? ", offline" : ""}">
+  // The label replaces the visible text for VoiceOver, so it carries the show and the playing state too.
+  const label = [s.name, !off && show?.title, cur && state.status === "playing" && "playing",
+    state.favs.has(s.id) && "favorite", off && "offline"].filter(Boolean).join(", ");
+  return `<button class="tile${cur ? " current" : ""}${off ? " offline" : ""}" data-id="${s.id}" aria-label="${escapeHTML(label)}"${cur ? ' aria-current="true"' : ""}>
     <span class="face" data-ph="${escapeHTML(s.name)}" style="--tint:${TINTS[s.logo] || "var(--button)"};--tint-ink:${isLight(TINTS[s.logo] || "#2a2a30") ? "#101012" : "#f2efe9"}"><img src="${logoUrl(s)}" alt="" decoding="async">
       ${state.favs.has(s.id) ? `<span class="badge fav">${svg("heart", "var(--accent)")}</span>` : ""}
       ${s.video ? `<span class="badge video">${svg("video", "var(--ink)")}</span>` : ""}${badge}</span>
@@ -745,6 +748,8 @@ function render() {
   const art = s ? (show?.image || logoUrl(s)) : "icons/icon-192.png";
   document.getElementById("barMeta").textContent = meta;
   document.getElementById("barTitle").textContent = title;
+  // Its label overrides the visible text, so it says what's playing.
+  document.getElementById("barOpen").setAttribute("aria-label", s ? `${meta}. ${title}. Open player` : "Not playing. Play the last station");
   setImg(document.getElementById("barArt"), art);
   for (const id of ["barPlay", "playBtn"]) { const b = document.getElementById(id); b.innerHTML = playIcon(); b.setAttribute("aria-label", { playing: "Pause", loading: "Pause", error: "Retry" }[state.status] || "Play"); }
   // sheet
@@ -911,8 +916,9 @@ document.getElementById("videoBtn").onclick = () => state.current && byId[state.
 for (const [id, name] of [["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
 document.getElementById("sheetClose").innerHTML = svg("down", "none");
 document.addEventListener("keydown", e => {
-  if (e.target.closest("input, textarea")) return;
-  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  if (e.target.closest("input, textarea, select")) return;
+  // Space on a focused button or link activates it; elsewhere it plays and pauses.
+  if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); }
   else if (e.key === "ArrowRight" && e.shiftKey) step(1);
   else if (e.key === "ArrowLeft" && e.shiftKey) step(-1);
   else if (e.key === "Escape") closeSheet();
