@@ -682,9 +682,11 @@ function updateSession() {
 }
 if ("mediaSession" in navigator) {
   const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} };
-  h("play", () => togglePlay()); h("pause", () => togglePlay());
+  // Play and Pause each do only their own thing, so Play pressed while buffering doesn't pause.
+  h("play", () => { if (state.status !== "playing" && state.status !== "loading") togglePlay(); });
+  h("pause", () => { if (state.status === "playing" || state.status === "loading") pauseNow(); });
   h("nexttrack", () => step(1)); h("previoustrack", () => step(-1));
-  h("stop", () => { wantPlay = false; clearRetry(); state.reconnecting = false; stopAll(); state.status = "paused"; render(); });
+  h("stop", () => { pauseNow(); stopAll(); }); // pauseNow() also updates the lock screen
 }
 
 // ---------- rendering
