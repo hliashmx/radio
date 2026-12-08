@@ -327,6 +327,7 @@ const state = {
   offline: {},            // id -> true when the stream is missing
   watching: false,        // The Lot: video view
   track: null,            // selected station's song: {id, status: loading|ok|none|error, artist, title, end, art}
+  restored: false,        // the last station is selected on launch but hasn't played yet
 };
 const audio = document.getElementById("audio");
 const video = document.getElementById("video");
@@ -584,7 +585,7 @@ function clearRetry() { clearTimeout(retryTimer); clearTimeout(stallTimer); clea
 
 function play(id, { watch = false, retry = false } = {}) {
   const s = byId[id];
-  clearRetry();
+  clearRetry(); state.restored = false;
   if (!navigator.onLine) { // fail fast instead of a minute of "Reconnecting"; the "online" event starts it
     stopAll(); state.current = id; state.status = "error"; state.reconnecting = false; wantPlay = false; resumeWhenOnline = true;
     toast("You're offline"); render(); updateSession(); return;
@@ -707,7 +708,7 @@ window.addEventListener("online", () => {
 
 // ---------- lock screen / control centre
 function updateSession() {
-  if (!("mediaSession" in navigator) || !state.current) return;
+  if (!("mediaSession" in navigator) || !state.current || state.restored) return; // no lock-screen controls before anything played
   const s = byId[state.current], show = state.shows[s.id], track = state.status === "error" ? null : currentTrack();
   navigator.mediaSession.metadata = new MediaMetadata({
     title: state.status === "error" ? "Stream unavailable" : track ? track.title : (show?.title || `Live from ${s.city}`),
@@ -792,12 +793,12 @@ function render() {
     ? "Click to play. Right-click, or press F, to favorite a station."
     : "Tap to play. Press and hold a station to make it a favorite.";
   const s = state.current && byId[state.current], show = s && state.shows[s.id];
-  const lead = state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
+  const lead = state.restored ? "Last played" : state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
   const meta = !s ? lead : state.status === "error" ? `${lead} · ${s.name}` : `${lead} · ${s.name} · ${s.city}`;
   const offAir = s && state.status === "error" && state.offline[s.id];
   const title = !s ? "Pick a station" : state.status === "error" ? (offAir ? "Off air right now" : "Stream unavailable") : (show?.title || `Live from ${s.city}`);
   const art = s ? (show?.image || logoUrl(s)) : "icons/icon-192.png";
-  say(!s ? "" : state.reconnecting ? "Reconnecting"
+  say(!s || state.restored ? "" : state.reconnecting ? "Reconnecting"
     : state.status === "playing" ? `Playing ${s.name}${show?.title ? ", " + show.title : ""}`
     : state.status === "error" ? (offAir ? `${s.name} is off air` : `Can't connect to ${s.name}`)
     : state.status === "paused" ? "Paused" : "");
@@ -1009,6 +1010,11 @@ function tick() { document.getElementById("clock").textContent = new Date().toLo
 
 // ---------- start
 tick(); setInterval(tick, 10000);
+// Select the last station (or the one in a ?play=<id> link, e.g. from a Shortcut) without playing it:
+// browsers block autoplay, and one tap on Play then resumes it.
+const fromLink = new URLSearchParams(location.search).get("play");
+const start = byId[fromLink] || byId[store.get("last", null)];
+if (start) { state.current = start.id; state.status = "paused"; state.restored = true; }
 render();
 // Background tabs only keep polling while something is playing (for the lock screen); visibilitychange catches up.
 refreshShows(); setInterval(() => { if (!document.hidden || wantPlay) refreshShows(); }, 120000);
