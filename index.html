@@ -560,7 +560,8 @@ function attach(el, url, isHls) {
 // Auto-reconnect: a dropped stream (Wi-Fi to 4G, a tunnel, a server hiccup) is retried quietly
 // before "Can't connect" shows. wantPlay = the listener wants sound (false after they pause).
 const RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000, 30000];
-let wantPlay = false, resumeOnReturn = false, videoOnReturn = false, retries = 0, retryTimer = null, stallTimer = null, steadyTimer = null;
+// pausedAt: when iOS last paused us in the background; coming back later than a minute after that doesn't resume.
+let wantPlay = false, resumeOnReturn = false, pausedAt = 0, videoOnReturn = false, retries = 0, retryTimer = null, stallTimer = null, steadyTimer = null;
 function clearRetry() { clearTimeout(retryTimer); clearTimeout(stallTimer); clearTimeout(steadyTimer); }
 
 function play(id, { watch = false, retry = false } = {}) {
@@ -574,7 +575,7 @@ function play(id, { watch = false, retry = false } = {}) {
   store.set("last", id);
   const el = media();
   attach(el, state.watching ? s.video : s.stream, s.hls);
-  el.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; resumeOnReturn = document.hidden; state.status = "paused"; state.reconnecting = false; render(); updateSession(); } });
+  el.play().catch(err => { if (err.name === "NotAllowedError") { wantPlay = false; resumeOnReturn = document.hidden; pausedAt = Date.now(); state.status = "paused"; state.reconnecting = false; render(); updateSession(); } });
   armStall();
   render(); updateSession();
 }
@@ -657,7 +658,7 @@ for (const el of [audio, video]) {
   el.addEventListener("pause", () => {
     if (el === media() && !el.ended && state.status === "playing") {
       wantPlay = false; clearRetry(); state.status = "paused";
-      resumeOnReturn = document.hidden; // iOS paused us in the background: pick up again when the app is back
+      resumeOnReturn = document.hidden; pausedAt = Date.now(); // iOS paused us in the background: pick up again if the app is back soon
       render(); updateSession();
     }
   });
@@ -942,7 +943,8 @@ document.addEventListener("visibilitychange", () => {
   }
   refreshShows(); probeAll();
   if (state.current) refreshTrack();
-  if (resumeOnReturn && !wantPlay && state.current) play(state.current);
+  // Only a recent pause resumes: AirPods taken out hours ago shouldn't start the speaker when the app is opened.
+  if (resumeOnReturn && !wantPlay && state.current && Date.now() - pausedAt < 60000) play(state.current);
   else if (videoOnReturn && wantPlay && state.current && sheet.classList.contains("open")) play(state.current, { watch: true });
   resumeOnReturn = videoOnReturn = false;
 });
