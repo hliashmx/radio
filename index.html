@@ -729,16 +729,20 @@ window.addEventListener("online", () => {
 });
 
 // ---------- lock screen / control centre
+// Metadata is only replaced when it changed: a new MediaMetadata on every render can make the lock screen re-fetch artwork and flicker.
+let lastMeta = "";
 function updateSession() {
   if (!("mediaSession" in navigator) || !state.current || state.restored) return; // no lock-screen controls before anything played
   const s = byId[state.current], show = state.shows[s.id], track = state.status === "error" ? null : currentTrack();
-  navigator.mediaSession.metadata = new MediaMetadata({
+  const meta = {
     title: state.status === "error" ? "Stream unavailable" : track ? track.title : (show?.title || `Live from ${s.city}`),
     artist: track ? `${track.artist} · ${s.name}` : s.name, album: track && show?.title ? show.title : "Radio",
     artwork: [track?.artBig ? { src: track.artBig, sizes: "512x512", type: "image/jpeg" }
       : show?.image ? { src: show.image, sizes: "320x320", type: "image/jpeg" }
       : { src: absUrl(artUrl(s)), sizes: "1024x1024", type: "image/jpeg" }],
-  });
+  };
+  const key = JSON.stringify(meta);
+  if (key !== lastMeta) { lastMeta = key; navigator.mediaSession.metadata = new MediaMetadata(meta); }
   navigator.mediaSession.playbackState = state.status === "playing" ? "playing" : "paused";
 }
 if ("mediaSession" in navigator) {
@@ -1005,6 +1009,10 @@ airplayBtn.innerHTML = svg("airplay", "currentColor");
 if (window.WebKitPlaybackTargetAvailabilityEvent) {
   for (const el of [audio, video]) el.addEventListener("webkitplaybacktargetavailabilitychanged", e => { if (el === media()) airplayBtn.hidden = e.availability !== "available"; });
   airplayBtn.onclick = () => media().webkitShowPlaybackTargetPicker();
+  // Pressed while the sound is on another device.
+  for (const el of [audio, video]) el.addEventListener("webkitcurrentplaybacktargetiswirelesschanged", () => {
+    if (el === media()) airplayBtn.setAttribute("aria-pressed", String(!!el.webkitCurrentPlaybackTargetIsWireless));
+  });
 }
 document.getElementById("favBtn").onclick = () => state.current && toggleFav(state.current);
 // Favorites sync between devices: the code is the comma-separated station ids.
