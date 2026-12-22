@@ -13,6 +13,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-32.png">
+<!-- Launch screens (iPhone portrait): the app mark on the app's background instead of a blank screen on a cold start -->
+<link rel="apple-touch-startup-image" href="icons/splash-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+<link rel="apple-touch-startup-image" href="icons/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
 <style>
 /* Radio for phones and tablets: the TV app's home (dark, orange accent, logo grid) reflowed for touch.
    Grid of stations on top, a player bar pinned to the bottom, a full-screen player sheet. */
@@ -203,6 +209,48 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
 /* Visually hidden, still read by VoiceOver */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Dynamic Type: on Apple devices 1rem follows the system text size (17px by default). The text that matters
+   is sized in rem, capped so the largest accessibility sizes don't break the grid (names and shows truncate). */
+@supports (font: -apple-system-body) { html { font: -apple-system-body; font-family: var(--font); } }
+.name { font-size: min(.824rem, 22px); }
+.show { font-size: min(.706rem, 18px); line-height: 1.25; min-height: 1.25em; }
+.hint { font-size: min(.765rem, 20px); }
+.title { font-size: min(.941rem, 24px); }
+.eyebrow { font-size: min(.647rem, 16px); }
+.sheet-info .detail { font-size: min(.882rem, 24px); }
+.sheet-info .next { font-size: min(.824rem, 22px); }
+.np-song { font-size: min(.882rem, 24px); } .np-artist { font-size: min(.824rem, 22px); } .np-status { font-size: min(.765rem, 20px); }
+
+/* Header buttons (recently played, shortcuts) */
+.head-btn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--dim); flex: none; }
+.head-btn svg { width: 20px; height: 20px; }
+.clock + .head-btn { margin-left: 6px; }
+
+/* Panels (recently played, keyboard shortcuts): a native modal dialog */
+dialog.panel { width: min(560px, calc(100vw - 24px)); max-height: min(80vh, 720px); margin: auto; padding: 0; border: 0; border-radius: 26px;
+  background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px #000a; overflow: hidden; }
+dialog.panel[open] { display: flex; flex-direction: column; }
+dialog.panel::backdrop { background: #000a; }
+.panel-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 10px 22px; flex: none; }
+.panel-head h2 { margin: 0; font-size: 20px; font-weight: 700; flex: 1; }
+.panel-head .close { background: var(--button); }
+.panel-body { overflow-y: auto; padding: 0 12px 16px; overscroll-behavior: contain; }
+.panel-note { margin: 4px 10px 12px; font-size: min(.765rem, 20px); color: var(--dim2); }
+.hist { list-style: none; margin: 0; padding: 0; }
+.hist li { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; }
+.hist li + li { border-top: 1px solid #ffffff0d; }
+.hist img { width: 44px; height: 44px; border-radius: 9px; object-fit: cover; flex: none; background: var(--button); }
+.hist .np-text { flex: 1 1 auto; }
+.hist .when { font-size: min(.706rem, 18px); color: var(--dim2); }
+.hist .pill { height: 38px; padding: 0 12px; font-size: 14px; }
+.hist .pill svg { width: 16px; height: 16px; }
+.hist-day { margin: 14px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--dim2); }
+.keys { width: 100%; border-collapse: collapse; font-size: 15px; }
+.keys td { padding: 9px 10px; border-top: 1px solid #ffffff0d; color: var(--dim); }
+.keys td:first-child { width: 1%; white-space: nowrap; }
+kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 7px; background: var(--button); color: var(--ink); font: 600 13px var(--font); text-align: center; }
+.text-btn { height: 40px; padding: 0 14px; border-radius: 20px; background: var(--button); font-size: 14px; font-weight: 600; color: var(--dim); }
+
 @media (prefers-reduced-motion: reduce) {
   .eq i, .spin { animation: none; } .sheet { transition: none; }
 }
@@ -230,6 +278,7 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
     <h1>Radio</h1>
     <span class="offline-pill">OFFLINE</span>
     <span class="clock" id="clock"></span>
+    <button class="head-btn" id="histBtn" aria-label="Recently played tracks"></button>
   </header>
   <p class="hint" id="hint">Tap to play. Press and hold a station to make it a favorite.</p>
   <main class="grid" id="grid" aria-label="Stations"></main>
@@ -283,6 +332,25 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
   </details>
 </section>
 
+<dialog class="panel" id="histPanel" aria-labelledby="histTitle">
+  <div class="panel-head"><h2 id="histTitle">Recently played</h2><button class="text-btn" id="histClear">Clear</button><button class="close" id="histClose" aria-label="Close"></button></div>
+  <div class="panel-body" id="histBody"></div>
+</dialog>
+<dialog class="panel" id="keysPanel" aria-labelledby="keysTitle">
+  <div class="panel-head"><h2 id="keysTitle">Keyboard shortcuts</h2><button class="close" id="keysClose" aria-label="Close"></button></div>
+  <div class="panel-body"><table class="keys">
+    <tr><td><kbd>Space</kbd></td><td>Play or pause</td></tr>
+    <tr><td><kbd>1</kbd> – <kbd>9</kbd></td><td>Play the station in that place on the grid</td></tr>
+    <tr><td><kbd>⇧</kbd> <kbd>←</kbd> <kbd>→</kbd></td><td>Previous or next station</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Favorite the focused station, or the one playing</td></tr>
+    <tr><td><kbd>S</kbd></td><td>Sleep timer (each press moves to the next time)</td></tr>
+    <tr><td><kbd>P</kbd></td><td>Open the player</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Recently played tracks</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This list</td></tr>
+  </table></div>
+</dialog>
+
 <div class="toast" id="toast" role="status"></div>
 <div id="sr" class="sr" role="status" aria-live="polite"></div>
 <audio id="audio" preload="none"></audio>
@@ -291,24 +359,25 @@ a.pill { color: var(--ink); text-decoration: none; flex: none; }
 <script>
 "use strict";
 const LOT = "https://live-test.thelotradio.com/live";
-// Same stations as the TV and handheld apps. meta = where the show title comes from.
+// Same stations as the TV and handheld apps. meta = where the show title comes from; site = the station's own
+// website, offered when the stream can't be played (their player may still work, e.g. after a stream URL change).
 const STATIONS = [
-  { id: "nts1", name: "NTS 1", city: "London", logo: "nts", stream: "https://stream-relay-geo.ntslive.net/stream", meta: ["nts", "1"] },
-  { id: "nts2", name: "NTS 2", city: "London", logo: "nts", stream: "https://stream-relay-geo.ntslive.net/stream2", meta: ["nts", "2"] },
-  { id: "kiosk", name: "Kiosk Radio", city: "Brussels", logo: "kiosk", stream: "https://kioskradiobxl.out.airtime.pro/kioskradiobxl_b", meta: ["airtime", "kioskradiobxl"] },
-  { id: "dublab", name: "dublab", city: "Los Angeles", logo: "dublab", stream: "https://dublab.out.airtime.pro/dublab_a", meta: ["airtime", "dublab"] },
-  { id: "lyl", name: "LYL Radio", city: "Lyon", logo: "lyl", stream: "https://icecast.lyl.live/live" },
-  { id: "lot", name: "The Lot Radio", city: "Brooklyn", logo: "lot", stream: LOT + "/vaudio/index.m3u8", video: LOT + "/index.m3u8", hls: true, meta: ["lot"] },
-  { id: "wwfm", name: "Worldwide FM", city: "London", logo: "wwfm", stream: "https://worldwide-fm.radiocult.fm/stream", meta: ["radiocult", "worldwide-fm"] },
-  { id: "subtle", name: "Subtle Radio", city: "London", logo: "subtle", stream: "https://subtle-radio-dd2656d9.radiocult.fm/stream", meta: ["radiocult", "subtle-radio-dd2656d9"],
+  { id: "nts1", site: "https://www.nts.live", name: "NTS 1", city: "London", logo: "nts", stream: "https://stream-relay-geo.ntslive.net/stream", meta: ["nts", "1"] },
+  { id: "nts2", site: "https://www.nts.live", name: "NTS 2", city: "London", logo: "nts", stream: "https://stream-relay-geo.ntslive.net/stream2", meta: ["nts", "2"] },
+  { id: "kiosk", site: "https://www.kioskradio.com", name: "Kiosk Radio", city: "Brussels", logo: "kiosk", stream: "https://kioskradiobxl.out.airtime.pro/kioskradiobxl_b", meta: ["airtime", "kioskradiobxl"] },
+  { id: "dublab", site: "https://www.dublab.com", name: "dublab", city: "Los Angeles", logo: "dublab", stream: "https://dublab.out.airtime.pro/dublab_a", meta: ["airtime", "dublab"] },
+  { id: "lyl", site: "https://lyl.live", name: "LYL Radio", city: "Lyon", logo: "lyl", stream: "https://icecast.lyl.live/live" },
+  { id: "lot", site: "https://www.thelotradio.com", name: "The Lot Radio", city: "Brooklyn", logo: "lot", stream: LOT + "/vaudio/index.m3u8", video: LOT + "/index.m3u8", hls: true, meta: ["lot"] },
+  { id: "wwfm", site: "https://www.worldwidefm.net", name: "Worldwide FM", city: "London", logo: "wwfm", stream: "https://worldwide-fm.radiocult.fm/stream", meta: ["radiocult", "worldwide-fm"] },
+  { id: "subtle", site: "https://www.subtleradio.com", name: "Subtle Radio", city: "London", logo: "subtle", stream: "https://subtle-radio-dd2656d9.radiocult.fm/stream", meta: ["radiocult", "subtle-radio-dd2656d9"],
     // Subtle has no per-show profile data anywhere we can use, so every show gets the residents directory.
     links: [{ label: "Subtle residents", url: "https://www.subtleradio.com/residents" }] },
-  { id: "cashmere", name: "Cashmere Radio", city: "Berlin", logo: "cashmere", stream: "https://cashmereradio.out.airtime.pro/cashmereradio_b", meta: ["airtime", "cashmereradio"] },
-  { id: "doyou", name: "Do!! You!!! Radio", city: "London", logo: "doyou", stream: "https://doyouworld.out.airtime.pro/doyouworld_a", meta: ["airtime", "doyouworld"] },
-  { id: "echobox", name: "Echobox Radio", city: "Amsterdam", logo: "echobox", stream: "https://play.streamnerd.nl/echobox/echobox/icecast.audio", probe: true },
-  { id: "rrfm", name: "Radio Radio", city: "Amsterdam", logo: "rrfm", stream: "https://play.streamnerd.nl/radioradio/rrfm/playlist.m3u8", hls: true, probe: true,
+  { id: "cashmere", site: "https://cashmereradio.com", name: "Cashmere Radio", city: "Berlin", logo: "cashmere", stream: "https://cashmereradio.out.airtime.pro/cashmereradio_b", meta: ["airtime", "cashmereradio"] },
+  { id: "doyou", site: "https://doyou.world", name: "Do!! You!!! Radio", city: "London", logo: "doyou", stream: "https://doyouworld.out.airtime.pro/doyouworld_a", meta: ["airtime", "doyouworld"] },
+  { id: "echobox", site: "https://echobox.radio", name: "Echobox Radio", city: "Amsterdam", logo: "echobox", stream: "https://play.streamnerd.nl/echobox/echobox/icecast.audio", probe: true },
+  { id: "rrfm", site: "https://radioradio.radio", name: "Radio Radio", city: "Amsterdam", logo: "rrfm", stream: "https://play.streamnerd.nl/radioradio/rrfm/playlist.m3u8", hls: true, probe: true,
     offNote: "Radio Radio broadcasts during scheduled shows." },
-  { id: "operator", name: "Operator Radio", city: "Rotterdam", logo: "operator", stream: "https://origin.streamnerd.nl/operator/operator/icecast.audio", probe: true },
+  { id: "operator", site: "https://operator-radio.com", name: "Operator Radio", city: "Rotterdam", logo: "operator", stream: "https://origin.streamnerd.nl/operator/operator/icecast.audio", probe: true },
 ];
 // Logo background colours: the tile shows this colour and the station's name until the logo has loaded.
 const TINTS = {"nts": "#08090b", "kiosk": "#000000", "dublab": "#fdfdfd", "lyl": "#ffffff", "lot": "#ffffff", "wwfm": "#ffffff", "subtle": "#000000", "cashmere": "#000000", "doyou": "#ffec01", "echobox": "#030708", "rrfm": "#e3001b", "operator": "#e9e9e9"};
@@ -327,6 +396,8 @@ const I = {
   down: '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   airplay: '<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14l6 7H6z"/>',
+  history: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
   open: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 const svg = (name, fill = "currentColor", extra = "") => `<svg viewBox="0 0 24 24" fill="${fill}" ${extra} aria-hidden="true">${I[name]}</svg>`;
@@ -448,6 +519,7 @@ async function refreshTrack() {
   if (gen !== trackGen) return; // the station changed while this was loading
   trackFails = ok ? 0 : trackFails + 1;
   state.track = t ? { id: s.id, status: "ok", ...t } : { id: s.id, status: ok ? "none" : "error" };
+  if (t) logTrack(s, t);
   render(); updateSession();
   if (document.hidden && !wantPlay) { trackIdle = true; return; } // visibilitychange starts it again
   const min = TRACK_SOURCES[kind];
@@ -455,6 +527,17 @@ async function refreshTrack() {
     : t?.end ? Math.min(t.end - Date.now() + 3000, 120000)
     : 60000;
   trackTimer = setTimeout(refreshTrack, Math.max(delay, min));
+}
+
+// Recently played: the last 100 distinct songs heard (only while the radio was actually playing), newest first.
+const HIST_MAX = 100;
+function logTrack(s, t) {
+  if (state.status !== "playing") return;
+  const h = store.get("history", []), key = `${s.id}|${t.artist}|${t.title}`.toLowerCase();
+  if (h.slice(0, 5).some(x => x.key === key)) return; // already there (a refresh of the same song)
+  h.unshift({ key, station: s.id, artist: t.artist, title: t.title, art: t.art || null, show: state.shows[s.id]?.title || null, at: Date.now() });
+  store.set("history", h.slice(0, HIST_MAX)); keepStorage();
+  if (histPanel.open) renderHistory();
 }
 
 // The song to show right now, or null (also null once it has run past its end while a refresh is pending).
@@ -699,6 +782,7 @@ for (const el of [audio, video]) {
     if (el !== media()) return;
     clearTimeout(stallTimer); clearTimeout(retryTimer);
     state.status = "playing"; state.reconnecting = false; state.offline[state.current] = false;
+    const t = currentTrack(); if (t) logTrack(byId[state.current], t);
     clearTimeout(steadyTimer); steadyTimer = setTimeout(() => { retries = 0; }, 20000); // only a steady stream earns fresh retries
     render(); updateSession();
   });
@@ -818,7 +902,7 @@ function render() {
   // The how-to line only until the first favorite is made.
   const hint = document.getElementById("hint"); hint.hidden = state.favs.size > 0; grid.classList.toggle("no-hint", hint.hidden);
   hint.textContent = matchMedia("(pointer: fine)").matches
-    ? "Click to play. Right-click, or press F, to favorite a station."
+    ? "Click to play. Right-click, or press F, to favorite a station. Press ? for keyboard shortcuts."
     : "Tap to play. Press and hold a station to make it a favorite.";
   const s = state.current && byId[state.current], show = s && state.shows[s.id];
   const lead = state.restored ? "Last played" : state.reconnecting ? "Reconnecting" : { idle: "Not playing", loading: "Connecting", playing: "Now playing", paused: "Paused", error: "Can't connect" }[state.status];
@@ -844,7 +928,9 @@ function render() {
     ? `<a class="show-link" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(`${title}: show page on ${new URL(link).hostname.replace(/^www\./, "")} (opens in a new tab)`)}">${escapeHTML(title)}${svg("open", "none")}</a>`
     : escapeHTML(title);
   const st = document.getElementById("sheetTitle"); if (st.dataset.html !== titleHTML) { st.innerHTML = titleHTML; st.dataset.html = titleHTML; }
-  const links = s && show?.title && state.status !== "error" ? (show.links?.length ? show.links : s.links || []).slice(0, 3) : [];
+  // Can't play: offer the station's own website (their player may still work).
+  const links = s && state.status === "error" && s.site ? [{ label: `Open ${new URL(s.site).hostname.replace(/^www\./, "")}`, url: s.site }]
+    : s && show?.title && state.status !== "error" ? (show.links?.length ? show.links : s.links || []).slice(0, 3) : [];
   const linksHTML = links.map(l => `<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHTML(l.label)} (opens in a new tab)">${svg("open", "none")}${escapeHTML(l.label)}</a>`).join("");
   const sl = document.getElementById("sheetLinks"); if (sl.dataset.html !== linksHTML) { sl.innerHTML = linksHTML; sl.dataset.html = linksHTML; }
   document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
@@ -914,21 +1000,41 @@ function renderProgress() {
   if (html !== progHTML) { document.getElementById("sheetProg").innerHTML = html; progHTML = html; }
 }
 
-// Sleep timer: each tap moves Off → 15 → 30 → 60 → 90 min → Off. Pauses the radio when it runs out.
-const SLEEP_STEPS = [0, 15, 30, 60, 90];
-let sleepAt = 0, sleepTimer = null;
+// Sleep timer: each tap moves Off → 15 → 30 → 60 → 90 min → end of this show → Off. Pauses the radio when it runs out.
+// The end-of-show step is offered only when the station publishes the show's end, at least 2 minutes away.
+// It's checked against the clock every 10 s (tick), since iOS can hold back long timers while the screen is locked.
+const SLEEP_STEPS = [0, 15, 30, 60, 90, -1];
+let sleepAt = 0, sleepMode = 0, sleepTimer = null;
+const showEnd = () => { const e = state.current && state.shows[state.current]?.end; return e && e - Date.now() > 120000 ? e : 0; };
 function setSleep(min) {
-  clearTimeout(sleepTimer); sleepAt = min ? Date.now() + min * 60000 : 0;
-  if (min) sleepTimer = setTimeout(() => { sleepAt = 0; if (wantPlay) pauseNow(); toast("Sleep timer: radio paused"); renderSleep(); }, min * 60000);
-  toast(min ? `Sleep timer: ${min} min` : "Sleep timer off");
+  clearTimeout(sleepTimer);
+  const end = min === -1 ? showEnd() : 0;
+  if (min === -1 && !end) min = 0;
+  sleepMode = min;
+  sleepAt = min === -1 ? end : min ? Date.now() + min * 60000 : 0;
+  if (sleepAt) sleepTimer = setTimeout(sleepCheck, sleepAt - Date.now() + 200);
+  toast(min === -1 ? `Sleep timer: end of show (${hhmm(end)})` : min ? `Sleep timer: ${min} min` : "Sleep timer off");
   renderSleep();
+}
+function sleepCheck() {
+  if (!sleepAt || Date.now() < sleepAt) return;
+  sleepAt = 0; sleepMode = 0; clearTimeout(sleepTimer);
+  if (wantPlay) pauseNow();
+  toast("Sleep timer: radio paused"); renderSleep();
+}
+function nextSleep() {
+  const i = sleepAt ? SLEEP_STEPS.indexOf(sleepMode) : 0;
+  let n = SLEEP_STEPS[(i + 1) % SLEEP_STEPS.length];
+  if (n === -1 && !showEnd()) n = 0;
+  setSleep(n);
 }
 function renderSleep() {
   const b = document.getElementById("sleepBtn"), left = sleepAt ? Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) : 0;
-  const html = svg("moon", left ? "currentColor" : "none", left ? "" : 'stroke="currentColor" stroke-width="2" stroke-linejoin="round"') + (left ? `<small>${left}</small>` : "");
+  const label = sleepMode === -1 ? "END" : left;
+  const html = svg("moon", left ? "currentColor" : "none", left ? "" : 'stroke="currentColor" stroke-width="2" stroke-linejoin="round"') + (left ? `<small>${label}</small>` : "");
   if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
   b.classList.toggle("on", !!left);
-  b.setAttribute("aria-label", left ? `Sleep timer: ${left} min left. Tap to change` : "Sleep timer: off");
+  b.setAttribute("aria-label", left ? `Sleep timer: ${sleepMode === -1 ? "end of show, " : ""}${left} min left. Tap to change` : "Sleep timer: off");
 }
 
 let moodSrc = null;
@@ -1001,10 +1107,7 @@ document.getElementById("sheetClose").onclick = closeSheet;
 document.getElementById("barPlay").onclick = document.getElementById("playBtn").onclick = togglePlay;
 document.getElementById("prevBtn").onclick = () => step(-1);
 document.getElementById("nextBtn").onclick = () => step(1);
-document.getElementById("sleepBtn").onclick = () => {
-  const cur = sleepAt ? Math.ceil((sleepAt - Date.now()) / 60000) : 0;
-  setSleep(SLEEP_STEPS.find(m => m > cur) || 0);
-};
+document.getElementById("sleepBtn").onclick = nextSleep;
 // AirPlay: Safari only, and only shown when a receiver is around.
 const airplayBtn = document.getElementById("airplayBtn");
 airplayBtn.innerHTML = svg("airplay", "currentColor");
@@ -1037,14 +1140,67 @@ document.getElementById("syncForm").onsubmit = e => {
 document.getElementById("videoBtn").onclick = () => state.current && byId[state.current].video && play(state.current, { watch: !state.watching });
 for (const [id, name] of [["prevBtn", "prev"], ["nextBtn", "next"]]) document.getElementById(id).innerHTML = svg(name, "var(--ink)");
 document.getElementById("sheetClose").innerHTML = svg("down", "none");
+// Keyboard (Mac, iPad keyboard): see the ? panel. Letters and digits only without ⌘/⌃/⌥, so browser shortcuts still work.
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, textarea, select")) return;
+  const panel = histPanel.open || keysPanel.open;
+  if (e.key === "Escape") { if (!panel) closeSheet(); return; } // an open dialog closes itself on Escape
   // Space on a focused button or link activates it; elsewhere it plays and pauses.
-  if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); }
-  else if (e.key === "ArrowRight" && e.shiftKey) step(1);
-  else if (e.key === "ArrowLeft" && e.shiftKey) step(-1);
-  else if (e.key === "Escape") closeSheet();
+  if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); return; }
+  if (e.key === "ArrowRight" && e.shiftKey) { step(1); return; }
+  if (e.key === "ArrowLeft" && e.shiftKey) { step(-1); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "?") { e.preventDefault(); openPanel(keysPanel); return; }
+  if (panel) return;
+  const k = e.key.toLowerCase();
+  if (/^[1-9]$/.test(k)) { const s = ordered()[Number(k) - 1]; if (s) { e.preventDefault(); play(s.id); } }
+  else if (k === "f" && !e.target.closest(".tile") && state.current) { e.preventDefault(); toggleFav(state.current); } // a focused tile is handled by the grid
+  else if (k === "s" && state.current) { e.preventDefault(); nextSleep(); }
+  else if (k === "p" && state.current) { e.preventDefault(); openSheet(); }
+  else if (k === "r") { e.preventDefault(); openPanel(histPanel); }
 });
+
+// Recently played panel
+const histPanel = document.getElementById("histPanel"), keysPanel = document.getElementById("keysPanel");
+function renderHistory() {
+  const h = store.get("history", []), body = document.getElementById("histBody"), q = escapeHTML;
+  document.getElementById("histClear").hidden = !h.length;
+  if (!h.length) {
+    body.innerHTML = `<p class="panel-note">Songs you hear on stations that name their tracks (Worldwide FM, Subtle, Kiosk, dublab, Cashmere and Do!! You!!!) are kept here, so you can find one again later. They stay on this device only.</p>`;
+    return;
+  }
+  let day = "", out = `<p class="panel-note">Songs heard while listening, newest first. Kept on this device.</p>`;
+  const today = new Date().toDateString(), yest = new Date(Date.now() - 864e5).toDateString();
+  for (const x of h) {
+    const d = new Date(x.at).toDateString();
+    if (d !== day) {
+      if (day) out += "</ul>";
+      day = d;
+      out += `<h3 class="hist-day">${d === today ? "Today" : d === yest ? "Yesterday" : new Date(x.at).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h3><ul class="hist">`;
+    }
+    const s = byId[x.station];
+    out += `<li><img src="${q(x.art || (s ? logoUrl(s) : "icons/icon-192.png"))}" alt="" loading="lazy">
+      <div class="np-text"><div class="np-song">${q(x.title)}</div><div class="np-artist">${q(x.artist)}</div>
+      <div class="when">${hhmm(x.at)} · ${q(s?.name || x.station)}${x.show ? " · " + q(x.show) : ""}</div></div>
+      <a class="pill" href="${q(spotifyUrl(x))}" target="_blank" rel="noopener noreferrer" aria-label="Search Spotify for ${q(x.title)} by ${q(x.artist)} (opens in a new tab)">${svg("open", "none")}Spotify</a></li>`;
+  }
+  body.innerHTML = out + "</ul>";
+}
+function openPanel(p) {
+  if (p.open) return;
+  for (const o of [histPanel, keysPanel]) if (o.open && o !== p) o.close();
+  if (p === histPanel) renderHistory();
+  p.showModal();
+}
+document.getElementById("histBtn").innerHTML = svg("history", "none");
+document.getElementById("histBtn").onclick = () => openPanel(histPanel);
+for (const id of ["histClose", "keysClose"]) { const b = document.getElementById(id); b.innerHTML = svg("close", "none"); b.onclick = () => b.closest("dialog").close(); }
+document.getElementById("histClear").onclick = () => {
+  if (!confirm("Clear the recently played list on this device?")) return;
+  store.set("history", []); renderHistory(); toast("Recently played cleared");
+};
+// A tap on the dimmed backdrop closes a panel.
+for (const p of [histPanel, keysPanel]) p.addEventListener("click", e => { if (e.target === p) p.close(); });
 
 // swipe down to close the player
 let y0 = null;
@@ -1055,7 +1211,7 @@ sheet.addEventListener("touchend", e => { if (y0 !== null && sheet.scrollTop ===
 let toastTimer;
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800); }
 
-function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); renderProgress(); renderSleep(); }
+function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); sleepCheck(); renderProgress(); renderSleep(); }
 
 // ---------- start
 tick(); setInterval(tick, 10000);

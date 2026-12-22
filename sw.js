@@ -5,7 +5,7 @@
 // - Streams, station APIs and the schedule JSON are never touched: they always go straight to the network.
 // - The square artwork (logos/art/*.jpg) isn't touched either: the iPhone lock screen showed no cover when it came
 //   from this cache. The browser's normal HTTP cache still keeps it.
-const VERSION = "radio-v3";
+const VERSION = "radio-v4";
 // Same ?v= as logoUrl() in index.html, so the page's requests hit these entries.
 const LOGOS = ["nts", "kiosk", "dublab", "lyl", "lot", "wwfm", "subtle", "cashmere", "doyou", "echobox", "rrfm", "operator"]
   .map(n => `logos/${n}.png?v=2`);
