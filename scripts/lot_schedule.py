@@ -53,6 +53,32 @@ def links(description):
     return found[:4]
 
 
+# The page is a Next.js app: a long description can be stored once as a separate text chunk and referenced as "$43".
+# The chunk is "43:T<length in hex>,<text>" in the RSC stream (the self.__next_f.push strings, joined); text chunks
+# can follow each other with no separator, so the id is matched only where no hex digit precedes it.
+def rsc_stream(raw):
+    parts = re.findall(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', raw)
+    out = []
+    for p in parts:
+        try:
+            out.append(json.loads('"' + p + '"'))
+        except ValueError:
+            pass
+    return "".join(out).encode("utf-8")
+
+
+def resolve(desc, rsc):
+    m = re.fullmatch(r"\$([0-9a-f]+)", desc or "")
+    if not m:
+        return desc
+    c = re.search(rb"(?<![0-9a-f])" + m.group(1).encode() + rb":T([0-9a-f]+),", rsc)
+    if not c:
+        return ""   # an unresolved reference isn't a genre
+    n = int(c.group(1), 16)
+    text = rsc[c.end():c.end() + n].decode("utf-8", "replace")
+    return json.dumps(text)[1:-1]   # back to the escaped form the other helpers expect
+
+
 def main(out, saved=None):
     if saved:  # a saved copy of the page (for testing)
         raw = open(saved, encoding="utf-8", errors="replace").read()
@@ -60,6 +86,7 @@ def main(out, saved=None):
         req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0 (radio web app schedule)"})
         raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
     page = raw.replace('\\"', '"')
+    rsc = rsc_stream(raw)
     now = datetime.datetime.now(datetime.timezone.utc)
     seen, shows = set(), []
     for m in EVENT.finditer(page):
@@ -72,6 +99,7 @@ def main(out, saved=None):
         if e < now - datetime.timedelta(hours=1) or s > now + datetime.timedelta(hours=36) or (start, title) in seen:
             continue
         seen.add((start, title))
+        desc = resolve(desc, rsc)
         shows.append({"title": unescape(title).strip(), "genres": genres(desc), "links": links(desc),
                       "start": s.astimezone(datetime.timezone.utc).isoformat(),
                       "end": e.astimezone(datetime.timezone.utc).isoformat()})
