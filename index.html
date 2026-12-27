@@ -253,6 +253,10 @@ ul.sched li.on { background: var(--button); }
 ul.sched .t { flex: none; min-width: 96px; font-variant-numeric: tabular-nums; color: var(--dim2); font-size: min(.82rem, 20px); }
 ul.sched .when { font-size: min(.75rem, 18px); color: var(--dim2); margin-top: 2px; }
 ul.sched .on-now { color: var(--accent); font-weight: 600; }
+/* Songs | Shows switch in the Recently played panel */
+.seg { display: flex; gap: 4px; margin: 0 10px 12px; padding: 4px; border-radius: 14px; background: var(--button); }
+.seg button { flex: 1; height: 36px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--dim); }
+.seg button[aria-pressed="true"] { background: var(--bg); color: var(--ink); }
 .hist-day { margin: 14px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--dim2); }
 .keys { width: 100%; border-collapse: collapse; font-size: 15px; }
 .keys td { padding: 9px 10px; border-top: 1px solid #ffffff0d; color: var(--dim); }
@@ -287,7 +291,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 7
     <h1>Radio</h1>
     <span class="offline-pill">OFFLINE</span>
     <span class="clock" id="clock"></span>
-    <button class="head-btn" id="histBtn" aria-label="Recently played tracks"></button>
+    <button class="head-btn" id="histBtn" aria-label="Recently played"></button>
   </header>
   <p class="hint" id="hint">Tap to play. Press and hold a station to make it a favorite.</p>
   <main class="grid" id="grid" aria-label="Stations"></main>
@@ -311,6 +315,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 7
     <span class="live" id="sheetLive">LIVE</span>
     <span class="top-right">
       <button class="top-btn" id="videoBtn" aria-label="Watch video" aria-pressed="false" hidden></button>
+      <button class="top-btn" id="shareBtn" aria-label="Share what's playing" hidden></button>
       <button class="top-btn" id="airplayBtn" aria-label="Play on another device (AirPlay)" hidden></button>
     </span>
   </div>
@@ -358,7 +363,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 7
     <tr><td><kbd>F</kbd></td><td>Favorite the focused station, or the one playing</td></tr>
     <tr><td><kbd>S</kbd></td><td>Sleep timer (each press moves to the next time)</td></tr>
     <tr><td><kbd>P</kbd></td><td>Open the player</td></tr>
-    <tr><td><kbd>R</kbd></td><td>Recently played tracks</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Recently played songs and shows</td></tr>
     <tr><td><kbd>T</kbd></td><td>Today's schedule of the station playing</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
     <tr><td><kbd>?</kbd></td><td>This list</td></tr>
@@ -412,6 +417,7 @@ const I = {
   airplay: '<path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 14l6 7H6z"/>',
   history: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   close: '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  share: '<path d="M12 3.5V15M7.5 8L12 3.5 16.5 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 10.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
   open: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 const svg = (name, fill = "currentColor", extra = "") => `<svg viewBox="0 0 24 24" fill="${fill}" ${extra} aria-hidden="true">${I[name]}</svg>`;
@@ -551,6 +557,28 @@ function logTrack(s, t) {
   if (h.slice(0, 5).some(x => x.key === key)) return; // already there (a refresh of the same song)
   h.unshift({ key, station: s.id, artist: t.artist, title: t.title, art: t.art || null, show: state.shows[s.id]?.title || null, at: Date.now() });
   store.set("history", h.slice(0, HIST_MAX)); keepStorage();
+  if (histPanel.open) renderHistory();
+}
+
+// Shows heard: NTS, The Lot and the rest only publish shows, so a show counts once it has played for 5 minutes
+// (playing time only, added up on the 10 s tick; switching station or show starts again). Newest first, max 100.
+const SHOW_MIN = 5 * 60000;
+let heard = { key: null, ms: 0, last: 0, logged: false };
+function trackListening() {
+  const now = Date.now(), s = state.current && byId[state.current], show = s && !state.restored && state.shows[s.id];
+  const key = show?.title ? `${s.id}|${show.title}|${show.start || ""}`.toLowerCase() : null;
+  if (key !== heard.key) heard = { key, ms: 0, last: now, logged: false };
+  else if (state.status === "playing") heard.ms += Math.min(now - heard.last, 60000); // a long gap = the page was frozen
+  heard.last = now;
+  if (key && !heard.logged && heard.ms >= SHOW_MIN) { heard.logged = true; logShow(s, show, key, now - heard.ms); }
+}
+function logShow(s, show, key, at) {
+  const h = store.get("shows", []);
+  if (h.slice(0, 20).some(x => x.key === key)) return; // already logged (the app was reopened during the show)
+  h.unshift({ key, station: s.id, title: show.title,
+    detail: s.meta?.[0] === "airtime" ? null : show.detail || null, // Airtime's detail is the recording's file name
+    image: show.image || null, link: show.link || null, links: (show.links || []).slice(0, 2), at });
+  store.set("shows", h.slice(0, HIST_MAX)); keepStorage();
   if (histPanel.open) renderHistory();
 }
 
@@ -971,6 +999,7 @@ function render() {
     video.hidden = true; bigArt.hidden = false; if (sheet.classList.contains("open")) setImg(bigArt, big);
   }
   // The Lot's video toggle sits top right, next to AirPlay.
+  document.getElementById("shareBtn").hidden = !s;
   const vb = document.getElementById("videoBtn"), hasVideo = !!(s && s.video && state.status !== "error");
   vb.hidden = !hasVideo;
   vb.setAttribute("aria-label", state.watching ? "Back to audio only" : "Watch video");
@@ -1136,6 +1165,23 @@ if (window.WebKitPlaybackTargetAvailabilityEvent) {
     if (el === media()) airplayBtn.setAttribute("aria-pressed", String(!!el.webkitCurrentPlaybackTargetIsWireless));
   });
 }
+// Share: the share sheet (iPhone, iPad, Mac Safari), else the link is copied. The link opens this app on that
+// station (?play=); the show's own page goes in the text where there is one.
+const shareBtn = document.getElementById("shareBtn");
+shareBtn.innerHTML = svg("share", "none");
+shareBtn.onclick = async () => {
+  const s = state.current && byId[state.current]; if (!s) return;
+  const show = state.shows[s.id], t = state.status === "error" ? null : currentTrack();
+  const url = new URL(`?play=${s.id}`, location.href).href;
+  const text = (t ? `${t.artist} – ${t.title}, on ${s.name}` : show?.title ? `${show.title}, on ${s.name}` : `${s.name}, live from ${s.city}`)
+    + (show?.link ? ` ${show.link}` : "");
+  if (navigator.share) {
+    try { await navigator.share({ title: s.name, text, url }); }
+    catch (e) { if (e.name !== "AbortError") toast("Couldn't share"); }
+    return;
+  }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast("Link copied"); } catch { toast("Couldn't copy the link"); }
+};
 document.getElementById("favBtn").onclick = () => state.current && toggleFav(state.current);
 // Favorites sync between devices: the code is the comma-separated station ids.
 document.getElementById("copyFavs").onclick = async () => {
@@ -1180,29 +1226,48 @@ document.addEventListener("keydown", e => {
 
 // Recently played panel
 const histPanel = document.getElementById("histPanel"), keysPanel = document.getElementById("keysPanel"), schedPanel = document.getElementById("schedPanel");
+let histTab = store.get("histTab", null); // "songs" | "shows"; until chosen, whichever has something
+const histTabNow = () => histTab || (!store.get("history", []).length && store.get("shows", []).length ? "shows" : "songs");
+function dayHead(at) {
+  const d = new Date(at).toDateString(), today = new Date().toDateString(), yest = new Date(Date.now() - 864e5).toDateString();
+  return d === today ? "Today" : d === yest ? "Yesterday" : new Date(at).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+}
 function renderHistory() {
-  const h = store.get("history", []), body = document.getElementById("histBody"), q = escapeHTML;
+  const tab = histTabNow(), h = store.get(tab === "shows" ? "shows" : "history", []), body = document.getElementById("histBody"), q = escapeHTML;
   document.getElementById("histClear").hidden = !h.length;
+  let out = `<div class="seg" role="group" aria-label="Show">${[["songs", "Songs"], ["shows", "Shows"]].map(([k, l]) =>
+    `<button data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</div>`;
   if (!h.length) {
-    body.innerHTML = `<p class="panel-note">Songs you hear on stations that name their tracks (Worldwide FM, Subtle, Kiosk, dublab, Cashmere and Do!! You!!!) are kept here, so you can find one again later. They stay on this device only.</p>`;
-    return;
-  }
-  let day = "", out = `<p class="panel-note">Songs heard while listening, newest first. Kept on this device.</p>`;
-  const today = new Date().toDateString(), yest = new Date(Date.now() - 864e5).toDateString();
-  for (const x of h) {
-    const d = new Date(x.at).toDateString();
-    if (d !== day) {
-      if (day) out += "</ul>";
-      day = d;
-      out += `<h3 class="hist-day">${d === today ? "Today" : d === yest ? "Yesterday" : new Date(x.at).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h3><ul class="hist">`;
+    out += tab === "shows"
+      ? `<p class="panel-note">Shows you listen to for at least 5 minutes are kept here, with a link to the show or the DJ where the station gives one. They stay on this device only.</p>`
+      : `<p class="panel-note">Songs you hear on stations that name their tracks (Worldwide FM, Subtle, Kiosk, dublab, Cashmere and Do!! You!!!) are kept here, so you can find one again later. They stay on this device only.</p>`;
+  } else {
+    out += `<p class="panel-note">${tab === "shows" ? "Shows" : "Songs"} heard while listening, newest first. Kept on this device.</p>`;
+    let day = "";
+    for (const x of h) {
+      const d = dayHead(x.at);
+      if (d !== day) { if (day) out += "</ul>"; day = d; out += `<h3 class="hist-day">${d}</h3><ul class="hist">`; }
+      const s = byId[x.station];
+      if (tab === "shows") {
+        const l = x.link ? { label: "Show page", url: x.link } : x.links?.[0];
+        out += `<li><img src="${q(x.image || (s ? logoUrl(s) : "icons/icon-192.png"))}" alt="" loading="lazy">
+          <div class="np-text"><div class="np-song">${q(x.title)}</div>
+          <div class="when">${hhmm(x.at)} · ${q(s?.name || x.station)}${x.detail ? " · " + q(x.detail) : ""}</div></div>
+          ${l && /^https:\/\//.test(l.url) ? `<a class="pill" href="${q(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="${q(l.label)} for ${q(x.title)} (opens in a new tab)">${svg("open", "none")}${q(l.label.split(" · ")[0])}</a>` : ""}</li>`;
+      } else {
+        out += `<li><img src="${q(x.art || (s ? logoUrl(s) : "icons/icon-192.png"))}" alt="" loading="lazy">
+          <div class="np-text"><div class="np-song">${q(x.title)}</div><div class="np-artist">${q(x.artist)}</div>
+          <div class="when">${hhmm(x.at)} · ${q(s?.name || x.station)}${x.show ? " · " + q(x.show) : ""}</div></div>
+          <a class="pill" href="${q(spotifyUrl(x))}" target="_blank" rel="noopener noreferrer" aria-label="Search Spotify for ${q(x.title)} by ${q(x.artist)} (opens in a new tab)">${svg("open", "none")}Spotify</a></li>`;
+      }
     }
-    const s = byId[x.station];
-    out += `<li><img src="${q(x.art || (s ? logoUrl(s) : "icons/icon-192.png"))}" alt="" loading="lazy">
-      <div class="np-text"><div class="np-song">${q(x.title)}</div><div class="np-artist">${q(x.artist)}</div>
-      <div class="when">${hhmm(x.at)} · ${q(s?.name || x.station)}${x.show ? " · " + q(x.show) : ""}</div></div>
-      <a class="pill" href="${q(spotifyUrl(x))}" target="_blank" rel="noopener noreferrer" aria-label="Search Spotify for ${q(x.title)} by ${q(x.artist)} (opens in a new tab)">${svg("open", "none")}Spotify</a></li>`;
+    out += "</ul>";
   }
-  body.innerHTML = out + "</ul>";
+  body.innerHTML = out;
+  for (const b of body.querySelectorAll(".seg button")) b.onclick = () => {
+    histTab = b.dataset.tab; store.set("histTab", histTab); renderHistory();
+    body.querySelector(`.seg [data-tab="${histTab}"]`)?.focus();
+  };
 }
 function openPanel(p) {
   if (p.open) return;
@@ -1215,8 +1280,9 @@ document.getElementById("histBtn").innerHTML = svg("history", "none");
 document.getElementById("histBtn").onclick = () => openPanel(histPanel);
 for (const id of ["histClose", "keysClose", "schedClose"]) { const b = document.getElementById(id); b.innerHTML = svg("close", "none"); b.onclick = () => b.closest("dialog").close(); }
 document.getElementById("histClear").onclick = () => {
-  if (!confirm("Clear the recently played list on this device?")) return;
-  store.set("history", []); renderHistory(); toast("Recently played cleared");
+  const shows = histTabNow() === "shows";
+  if (!confirm(`Clear the recently played ${shows ? "shows" : "songs"} on this device?`)) return;
+  store.set(shows ? "shows" : "history", []); renderHistory(); toast(`Recently played ${shows ? "shows" : "songs"} cleared`);
 };
 // A tap on the dimmed backdrop closes a panel.
 for (const p of [histPanel, keysPanel, schedPanel]) p.addEventListener("click", e => { if (e.target === p) p.close(); });
@@ -1287,7 +1353,7 @@ sheet.addEventListener("touchend", e => { if (y0 !== null && sheet.scrollTop ===
 let toastTimer;
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 1800); }
 
-function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); sleepCheck(); renderProgress(); renderSleep(); }
+function tick() { document.getElementById("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }); sleepCheck(); renderProgress(); renderSleep(); trackListening(); }
 
 // ---------- start
 tick(); setInterval(tick, 10000);

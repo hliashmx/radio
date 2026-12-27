@@ -9,7 +9,52 @@
   "background_color": "#101012",
   "theme_color": "#101012",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "NTS 1",
+      "url": "./?play=nts1",
+      "icons": [
+        {
+          "src": "logos/nts.png?v=2",
+          "sizes": "360x360",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "NTS 2",
+      "url": "./?play=nts2",
+      "icons": [
+        {
+          "src": "logos/nts.png?v=2",
+          "sizes": "360x360",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "The Lot Radio",
+      "url": "./?play=lot",
+      "icons": [
+        {
+          "src": "logos/lot.png?v=2",
+          "sizes": "360x360",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
