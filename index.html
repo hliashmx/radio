@@ -244,6 +244,15 @@ dialog.panel::backdrop { background: #000a; }
 .hist .when { font-size: min(.706rem, 18px); color: var(--dim2); }
 .hist .pill { height: 38px; padding: 0 12px; font-size: 14px; }
 .hist .pill svg { width: 16px; height: 16px; }
+.next-btn { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; gap: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.next-btn .chev { margin-left: 6px; color: var(--dim2); }
+ul.sched { list-style: none; margin: 0; padding: 0; }
+ul.sched li { display: flex; gap: 14px; align-items: baseline; padding: 9px 10px; border-radius: 14px; }
+ul.sched li.on { background: var(--button); }
+ul.sched .t { flex: none; min-width: 96px; font-variant-numeric: tabular-nums; color: var(--dim2); font-size: min(.82rem, 20px); }
+ul.sched .when { font-size: min(.75rem, 18px); color: var(--dim2); margin-top: 2px; }
+ul.sched .on-now { color: var(--accent); font-weight: 600; }
 .hist-day { margin: 14px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--dim2); }
 .keys { width: 100%; border-collapse: collapse; font-size: 15px; }
 .keys td { padding: 9px 10px; border-top: 1px solid #ffffff0d; color: var(--dim); }
@@ -336,6 +345,10 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 7
   <div class="panel-head"><h2 id="histTitle">Recently played</h2><button class="text-btn" id="histClear">Clear</button><button class="close" id="histClose" aria-label="Close"></button></div>
   <div class="panel-body" id="histBody"></div>
 </dialog>
+<dialog class="panel" id="schedPanel" aria-labelledby="schedTitle">
+  <div class="panel-head"><h2 id="schedTitle">Schedule</h2><button class="close" id="schedClose" aria-label="Close"></button></div>
+  <div class="panel-body" id="schedBody"></div>
+</dialog>
 <dialog class="panel" id="keysPanel" aria-labelledby="keysTitle">
   <div class="panel-head"><h2 id="keysTitle">Keyboard shortcuts</h2><button class="close" id="keysClose" aria-label="Close"></button></div>
   <div class="panel-body"><table class="keys">
@@ -346,6 +359,7 @@ kbd { display: inline-block; min-width: 26px; padding: 3px 7px; border-radius: 7
     <tr><td><kbd>S</kbd></td><td>Sleep timer (each press moves to the next time)</td></tr>
     <tr><td><kbd>P</kbd></td><td>Open the player</td></tr>
     <tr><td><kbd>R</kbd></td><td>Recently played tracks</td></tr>
+    <tr><td><kbd>T</kbd></td><td>Today's schedule of the station playing</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Close</td></tr>
     <tr><td><kbd>?</kbd></td><td>This list</td></tr>
   </table></div>
@@ -936,7 +950,10 @@ function render() {
   document.getElementById("sheetDetail").textContent = offAir ? (s.offNote || `${s.name} isn't broadcasting at the moment.`) : (show?.detail || "");
   const nl = s && !offAir ? nextLine(show) : "";
   const nextEl = document.getElementById("sheetNext");
-  nextEl.innerHTML = nl ? `<b>Up next</b>${escapeHTML(nl)}` : "";
+  const sched = s && !offAir && SCHEDULED.has(s.meta?.[0]);
+  const nextHTML = nl ? `<b>Up next</b>${escapeHTML(nl)}` : "";
+  const html = sched ? `<button class="next-btn" id="schedBtn" aria-label="Schedule for ${escapeHTML(s.name)}">${nextHTML || "<b>Schedule</b>"}<span class="chev" aria-hidden="true">›</span></button>` : nextHTML;
+  if (nextEl.dataset.html !== html) { nextEl.innerHTML = html; nextEl.dataset.html = html; const b = document.getElementById("schedBtn"); if (b) b.onclick = () => openPanel(schedPanel); }
   renderTrack(s, offAir);
   renderProgress();
   renderSleep();
@@ -1143,7 +1160,7 @@ document.getElementById("sheetClose").innerHTML = svg("down", "none");
 // Keyboard (Mac, iPad keyboard): see the ? panel. Letters and digits only without ⌘/⌃/⌥, so browser shortcuts still work.
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, textarea, select")) return;
-  const panel = histPanel.open || keysPanel.open;
+  const panel = histPanel.open || keysPanel.open || schedPanel.open;
   if (e.key === "Escape") { if (!panel) closeSheet(); return; } // an open dialog closes itself on Escape
   // Space on a focused button or link activates it; elsewhere it plays and pauses.
   if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); togglePlay(); return; }
@@ -1158,10 +1175,11 @@ document.addEventListener("keydown", e => {
   else if (k === "s" && state.current) { e.preventDefault(); nextSleep(); }
   else if (k === "p" && state.current) { e.preventDefault(); openSheet(); }
   else if (k === "r") { e.preventDefault(); openPanel(histPanel); }
+  else if (k === "t" && state.current && SCHEDULED.has(byId[state.current].meta?.[0])) { e.preventDefault(); openPanel(schedPanel); }
 });
 
 // Recently played panel
-const histPanel = document.getElementById("histPanel"), keysPanel = document.getElementById("keysPanel");
+const histPanel = document.getElementById("histPanel"), keysPanel = document.getElementById("keysPanel"), schedPanel = document.getElementById("schedPanel");
 function renderHistory() {
   const h = store.get("history", []), body = document.getElementById("histBody"), q = escapeHTML;
   document.getElementById("histClear").hidden = !h.length;
@@ -1188,19 +1206,77 @@ function renderHistory() {
 }
 function openPanel(p) {
   if (p.open) return;
-  for (const o of [histPanel, keysPanel]) if (o.open && o !== p) o.close();
+  for (const o of [histPanel, keysPanel, schedPanel]) if (o.open && o !== p) o.close();
   if (p === histPanel) renderHistory();
+  if (p === schedPanel) renderSchedule();
   p.showModal();
 }
 document.getElementById("histBtn").innerHTML = svg("history", "none");
 document.getElementById("histBtn").onclick = () => openPanel(histPanel);
-for (const id of ["histClose", "keysClose"]) { const b = document.getElementById(id); b.innerHTML = svg("close", "none"); b.onclick = () => b.closest("dialog").close(); }
+for (const id of ["histClose", "keysClose", "schedClose"]) { const b = document.getElementById(id); b.innerHTML = svg("close", "none"); b.onclick = () => b.closest("dialog").close(); }
 document.getElementById("histClear").onclick = () => {
   if (!confirm("Clear the recently played list on this device?")) return;
   store.set("history", []); renderHistory(); toast("Recently played cleared");
 };
 // A tap on the dimmed backdrop closes a panel.
-for (const p of [histPanel, keysPanel]) p.addEventListener("click", e => { if (e.target === p) p.close(); });
+for (const p of [histPanel, keysPanel, schedPanel]) p.addEventListener("click", e => { if (e.target === p) p.close(); });
+
+// Schedule panel: the rest of today and tomorrow on the station playing, from the same sources as "Up next".
+// NTS (now + 17 next), Airtime (live-info-v2 with shows=), The Lot and Radiocult (this site's hourly schedule files).
+const SCHEDULED = new Set(["nts", "airtime", "lot", "radiocult"]);
+async function fetchSchedule(s) {
+  const [kind, key] = s.meta, now = Date.now();
+  const keep = list => list.filter(x => x.title && x.start && (x.end || x.start) > now - 6e4).sort((a, b) => a.start - b.start);
+  if (kind === "nts") {
+    const d = await getJSON("https://www.nts.live/api/v2/live");
+    const r = d.results.find(x => x.channel_name === key); if (!r) return [];
+    const slots = ["now", "next", ...Array.from({ length: 16 }, (_, i) => `next${i + 2}`)].map(k => r[k]).filter(Boolean);
+    return keep(slots.map(x => ({ title: decode(x.broadcast_title), start: Date.parse(x.start_timestamp), end: Date.parse(x.end_timestamp),
+      detail: x.embeds?.details?.location_long && x.embeds.details.location_long !== s.city ? x.embeds.details.location_long : null })));
+  }
+  if (kind === "airtime") {
+    const d = await getJSON(`https://${key}.airtime.pro/api/live-info-v2?shows=20`), at = airtimeClock(d);
+    return keep([d.shows?.current, ...(d.shows?.next || [])].filter(Boolean).map(x => ({ title: decode(x.name), start: at(x.starts), end: at(x.ends) })));
+  }
+  if (kind === "lot") {
+    const d = await getJSON("lot-schedule.json");
+    return keep(d.shows.map(x => ({ title: x.title, start: Date.parse(x.start), end: Date.parse(x.end), detail: x.genres?.length ? x.genres.join(" · ") : null })));
+  }
+  if (kind === "radiocult") {
+    const d = await getJSON("radiocult-schedule.json");
+    return keep((d.stations?.[key] || []).map(x => ({ title: decode(x.title), start: Date.parse(x.start), end: Date.parse(x.end) })));
+  }
+  return [];
+}
+let schedFor = null;
+async function renderSchedule() {
+  const s = state.current && byId[state.current], body = document.getElementById("schedBody"), q = escapeHTML;
+  if (!s) { body.innerHTML = ""; return; }
+  document.getElementById("schedTitle").textContent = `${s.name} schedule`;
+  schedFor = s.id;
+  body.innerHTML = `<p class="panel-note">Loading…</p>`;
+  let list;
+  try { list = await fetchSchedule(s); } catch (e) { list = null; }
+  if (schedFor !== s.id || !schedPanel.open) return; // another station was picked meanwhile
+  if (!list) { body.innerHTML = `<p class="panel-note">Couldn't load the schedule. Check the connection and open it again.</p>`; return; }
+  const now = Date.now(), until = now + 36 * 36e5;
+  list = list.filter(x => x.start < until);
+  if (!list.length) { body.innerHTML = `<p class="panel-note">${q(s.name)} hasn't published what's on next.</p>`; return; }
+  const today = new Date().toDateString(), tmr = new Date(now + 864e5).toDateString();
+  let day = "", out = `<p class="panel-note">Times are your own (${q(Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, " "))}).</p>`;
+  for (const x of list) {
+    const d = new Date(Math.max(x.start, now)).toDateString();
+    if (d !== day) {
+      if (day) out += "</ul>";
+      day = d;
+      out += `<h3 class="hist-day">${d === today ? "Today" : d === tmr ? "Tomorrow" : new Date(x.start).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h3><ul class="sched">`;
+    }
+    const on = x.start <= now && (!x.end || now < x.end);
+    out += `<li class="${on ? "on" : ""}"><span class="t">${x.end && x.end - x.start >= 23 * 36e5 ? "All day" : hhmm(x.start) + (x.end ? "–" + hhmm(x.end) : "")}</span>
+      <div class="np-text"><div class="np-song">${q(tidy(x.title))}</div>${on ? `<div class="when on-now">On now</div>` : x.detail ? `<div class="when">${q(x.detail)}</div>` : ""}</div></li>`;
+  }
+  body.innerHTML = out + "</ul>";
+}
 
 // swipe down to close the player
 let y0 = null;

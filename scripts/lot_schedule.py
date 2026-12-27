@@ -10,7 +10,8 @@ import urllib.request
 
 URL = "https://www.thelotradio.com"
 EVENT = re.compile(
-    r'"summary":"((?:[^"\\]|\\.){1,200})","description":"((?:[^"\\]|\\.){0,4000})","start":"([0-9T:+\-.Z]+)","end":"([0-9T:+\-.Z]+)"')
+    # the description is missing on some events (the holiday "STAFF PICKS" days), so it's optional
+    r'"summary":"((?:[^"\\]|\\.){1,200})",(?:"description":"((?:[^"\\]|\\.){0,4000})",)?"start":"([0-9T:+\-.Z]+)","end":"([0-9T:+\-.Z]+)"')
 
 
 def unescape(s):
@@ -99,7 +100,7 @@ def main(out, saved=None):
         if e < now - datetime.timedelta(hours=1) or s > now + datetime.timedelta(hours=36) or (start, title) in seen:
             continue
         seen.add((start, title))
-        desc = resolve(desc, rsc)
+        desc = resolve(desc, rsc) if desc else ""
         shows.append({"title": unescape(title).strip(), "genres": genres(desc), "links": links(desc),
                       "start": s.astimezone(datetime.timezone.utc).isoformat(),
                       "end": e.astimezone(datetime.timezone.utc).isoformat()})
